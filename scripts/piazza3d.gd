@@ -49,6 +49,7 @@ var attori := {}  # id -> {"nodo": Node3D, "ap": AnimationPlayer}
 # camera: rotazione e zoom limitati, perché dietro c'è un quadro
 var yaw := 0.0
 var zoom := 1.0
+const ALZO_GRADI := 3.5
 var lontano := 1.0   # quanto allontanare la camera per far stare tutti (dipende dal numero di giocatori)
 var guardo_z := 0.0
 var tocchi := {}
@@ -375,9 +376,13 @@ func _aggiorna_camera() -> void:
 		r *= (16.0 / 9.0) / maxf(aspetto, 0.5)
 	# con tanti giocatori il cerchio è più grande: la camera si allontana e sale un poco
 	r *= lontano
-	var c := Vector3(0, 0.95, guardo_z)
-	cam.position = c + Vector3(sin(yaw) * r, 0.75 + (lontano - 1.0) * 0.5, cos(yaw) * r)
-	cam.look_at(c + Vector3(0, 0.15, 0))
+	# l'occhio è basso come quello del pittore: la camera guarda appena in su, così l'orizzonte della piazza 3D
+	# cade dove cade quello dipinto (poco sotto la metà dello schermo) e panche e persone poggiano sul selciato
+	var h := 1.15 + (lontano - 1.0) * 0.2
+	var su := tan(deg_to_rad(ALZO_GRADI))
+	var c := Vector3(0, 0, guardo_z)
+	cam.position = c + Vector3(sin(yaw) * r, h, cos(yaw) * r)
+	cam.look_at(Vector3(c.x, h + r * su, c.z))
 	# il quadro dietro si sposta appena, come se fosse lontano
 	if fondo_a:
 		for f in [fondo_a, fondo_b]:
@@ -535,11 +540,11 @@ func _panche() -> void:
 		var lung := (a.distance_to(b) + 0.75) if k + 1 < n_gioc else 0.85
 		var nodo := Node3D.new()
 		add_child(nodo)
-		nodo.position = mezzo + fuori * DIETRO
+		nodo.position = mezzo + fuori * DIETRO * 0.9
 		nodo.rotation.y = atan2(-tang.z, tang.x)
 		var copia: Node3D = modello.duplicate()
 		nodo.add_child(copia)
-		copia.scale = Vector3(lung / maxf(bb.size.x, 0.01), 0.47 / maxf(bb.size.y, 0.01), 0.42 / maxf(bb.size.z, 0.01))
+		copia.scale = Vector3(lung / maxf(bb.size.x, 0.01), 0.47 / maxf(bb.size.y, 0.01), 0.46 / maxf(bb.size.z, 0.01))
 		copia.position = -Vector3(bb.get_center().x * copia.scale.x, bb.position.y * copia.scale.y, bb.get_center().z * copia.scale.z)
 		panche.append(nodo)
 		k += 2
