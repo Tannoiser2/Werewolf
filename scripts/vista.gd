@@ -183,6 +183,9 @@ func ridisegna() -> void:
 	for c in strato.get_children():
 		strato.remove_child(c)
 		c.queue_free()
+	var tre_d: bool = main.vista_3d() and main.aiuto.is_empty()
+	sfondo.visible = not tre_d
+	mouse_filter = Control.MOUSE_FILTER_IGNORE if tre_d else Control.MOUSE_FILTER_STOP
 	if not main.aiuto.is_empty():
 		_aiuto()
 	elif main.schermo == "sala":
@@ -300,6 +303,8 @@ func _sala() -> void:
 	rv.add_child(bottone("VOCE: " + ("SÌ" if o["voce"] else "NO"), 17, func(): _voce_locale(), true, 248, Color(0.16, 0.2, 0.32)))
 	rv.add_child(bottone("TUTORIAL E REGOLE", 17, func(): main.apri_aiuto("tutorial", 0), true, 248, Color(0.16, 0.2, 0.32)))
 	co.add_child(rv)
+	co.add_child(bottone("PIAZZA 3D: " + ("SÌ" if o.get("tre_d", false) else "NO") + "   (personaggi animati e replay)", 17,
+		func(): main.attiva_3d(not o.get("tre_d", false)), true, 504, Color(0.42, 0.2, 0.5) if o.get("tre_d", false) else Color(0.16, 0.2, 0.32)))
 	co.add_child(bottone("INIZIA LA PARTITA", 26, main.inizia, main.puo_iniziare(), 504, Color(0.15, 0.5, 0.25)))
 	po.add_child(co)
 	metti(po, Vector2(W - 580, alto), Vector2(544, 0))
@@ -399,6 +404,9 @@ func _tondo(tex: Texture2D, nome: String, d: float, morto := false) -> Control:
 
 # ------------------------------------------------------------------ il villaggio
 func _tavolo() -> void:
+	if main.vista_3d():
+		_tavolo_3d()
+		return
 	if main.motore is Classico:
 		_tavolo_classico()
 		return
@@ -641,6 +649,7 @@ func _colonna(m: Motore, x: float, y: float, w: float, h: float) -> void:
 			main.rete.parla("", false)
 		ridisegna(), true, (w - 10) * 0.5, Color(0.16, 0.2, 0.32)))
 	col.add_child(rb)
+	col.add_child(bottone("PIAZZA 3D", 22, func(): main.attiva_3d(true), true, w, Color(0.42, 0.2, 0.5)))
 	metti(col, Vector2(x, y), Vector2(w, h))
 
 ## una dichiarazione appena fatta, in grande
@@ -667,6 +676,100 @@ func _annuncio(m, centro: Vector2) -> void:
 	pan.add_child(r)
 	var lx := clampf(centro.x - 420, 16, size.x - 856)
 	metti(pan, Vector2(lx, centro.y - 220), Vector2(840, 0))
+
+# ------------------------------------------------------------------ la piazza 3D: sulla TV restano solo narrazione e comandi
+func _nome_ruolo(m, r: String) -> String:
+	return m.nome_ruolo(r) if m is Classico else Dati.nome(r)
+
+## nome e selfie sopra la testa di un personaggio in piazza
+func etichetta_3d(i: int) -> Control:
+	var m = main.motore
+	var pan := PanelContainer.new()
+	var st := stile(Color(0.04, 0.06, 0.12, 0.82), GIALLO_SCURO, 2, 26)
+	st.content_margin_left = 4
+	st.content_margin_right = 12
+	st.content_margin_top = 3
+	st.content_margin_bottom = 3
+	pan.add_theme_stylebox_override("panel", st)
+	if m == null:
+		return pan
+	var S: Dictionary = m.S
+	var g: Dictionary = S["g"][i]
+	var morto: bool = (not bool(g.get("vivo", true))) if m is Classico else (S["fase"] == "fine" and i in S.get("morti", []))
+	var r := scatola(false, 8)
+	r.add_child(_tondo(main.foto_di(i), str(g["n"]), 46, morto))
+	var v := scatola(true, 0)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	var nm := testo(str(g["n"]), 20, BIANCO if not morto else TENUE, F_NOME)
+	nm.custom_minimum_size.x = 90
+	v.add_child(nm)
+	var sotto := ""
+	if S["fase"] == "fine":
+		sotto = "era " + _nome_ruolo(m, m.ruolo_finale(i) if m is Motore else m.ruolo_di(i))
+	elif m is Classico and bool(g.get("svelato", false)):
+		sotto = _nome_ruolo(m, m.ruolo_di(i))
+	elif S["dich"].has(str(i)) and str(S["dich"][str(i)].get("r", "")) != "":
+		sotto = "dice: " + _nome_ruolo(m, str(S["dich"][str(i)]["r"]))
+	if sotto != "":
+		var l := testo(sotto, 15, GIALLO, F_TITOLO)
+		l.custom_minimum_size.x = 90
+		v.add_child(l)
+	r.add_child(v)
+	pan.add_child(r)
+	pan.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return pan
+
+func _tavolo_3d() -> void:
+	var m = main.motore
+	var S: Dictionary = m.S
+	var W := size.x
+	var H := size.y
+	var f: String = S["fase"]
+	var nar: Dictionary = main.narrazione
+	var replay: bool = main.piazza.in_replay
+	if not replay:
+		var w := minf(W * 0.62, 1000.0)
+		var p := pannello(Color(0.04, 0.06, 0.12, 0.78), GIALLO_SCURO, 2)
+		var c := scatola(true, 6)
+		c.alignment = BoxContainer.ALIGNMENT_CENTER
+		var tit := str(nar.get("titolo", ""))
+		if f == "notte" and str(S.get("passo", "")) != "":
+			tit = ("Notte %d - " % int(S["notte"]) if m is Classico else "La notte - ") + _nome_ruolo(m, str(S["passo"]))
+		if tit != "":
+			c.add_child(testo(tit, 34, GIALLO, F_TITOLO, w - 40, HORIZONTAL_ALIGNMENT_CENTER))
+		c.add_child(testo(str(nar.get("testo", "")), 22, BIANCO, F_TESTO, w - 40, HORIZONTAL_ALIGNMENT_CENTER))
+		if f == "giorno":
+			var t := int(maxf(main.tempo, 0.0))
+			c.add_child(testo("%d:%02d%s" % [t / 60, t % 60, "  (in pausa)" if main.pausa else ""], 26, GIALLO, F_TITOLO, w - 40, HORIZONTAL_ALIGNMENT_CENTER))
+			var rb := scatola(false, 10)
+			rb.alignment = BoxContainer.ALIGNMENT_CENTER
+			var fine_g := "VOTIAMO ORA" if m is Motore else ("AL VOTO" if m.lupus() else "FINE GIORNO")
+			rb.add_child(bottone(fine_g, 20, func(): main.comando_tavolo("voto"), true, 200, Color(0.62, 0.16, 0.12)))
+			rb.add_child(bottone("+1 MINUTO", 20, func(): main.comando_tavolo("piu"), true, 160, Color(0.16, 0.2, 0.32)))
+			rb.add_child(bottone("RIPRENDI" if main.pausa else "PAUSA", 20, func(): main.comando_tavolo("pausa"), true, 160, Color(0.16, 0.2, 0.32)))
+			c.add_child(rb)
+		elif f in ["voto", "ballottaggio", "rivela"] and m.domande.size() > 0:
+			c.add_child(testo("Mancano %d risposte" % m.domande.size(), 24, GIALLO, F_TITOLO, w - 40, HORIZONTAL_ALIGNMENT_CENTER))
+		elif f == "fine":
+			var rb := scatola(false, 12)
+			rb.alignment = BoxContainer.ALIGNMENT_CENTER
+			rb.add_child(bottone("RIVEDI LA PARTITA", 22, main.rivedi, true, 280, Color(0.42, 0.2, 0.5)))
+			rb.add_child(bottone("NUOVA PARTITA", 22, main.nuova_partita, true, 260, Color(0.15, 0.5, 0.25)))
+			c.add_child(rb)
+		p.add_child(c)
+		metti(p, Vector2((W - w) * 0.5, 14), Vector2(w, 0))
+	# in basso a destra: aiuto, voce, ritorno al tavolo di carte
+	var rb2 := scatola(false, 8)
+	rb2.add_child(bottone("AIUTO", 18, func(): main.apri_aiuto("ruoli", 0), true, 130, Color(0.16, 0.2, 0.32)))
+	rb2.add_child(bottone("VOCE: " + ("SÌ" if main.opz["voce"] else "NO"), 18, func():
+		main.opz["voce"] = not main.opz["voce"]
+		if not main.opz["voce"]:
+			main.rete.parla("", false)
+		ridisegna(), true, 150, Color(0.16, 0.2, 0.32)))
+	rb2.add_child(bottone("TAVOLO DI CARTE", 18, func(): main.attiva_3d(false), true, 230, Color(0.16, 0.2, 0.32)))
+	metti(rb2, Vector2(W - 540, H - 62), Vector2(526, 48))
+	if not main.annuncio.is_empty() and not replay:
+		_annuncio(m, Vector2(W * 0.5, H * 0.62))
 
 # ------------------------------------------------------------------ il villaggio della versione classica (più notti)
 ## disposizione dei giocatori attorno al bordo, in senso orario (la stessa della versione a una notte)
@@ -931,6 +1034,7 @@ func _colonna_classico(m: Classico, x: float, y: float, w: float, h: float) -> v
 			main.rete.parla("", false)
 		ridisegna(), true, (w - 10) * 0.5, Color(0.16, 0.2, 0.32)))
 	col.add_child(rb)
+	col.add_child(bottone("PIAZZA 3D", 22, func(): main.attiva_3d(true), true, w, Color(0.42, 0.2, 0.5)))
 	metti(col, Vector2(x, y), Vector2(w, h))
 
 # ------------------------------------------------------------------ aiuto sulla TV

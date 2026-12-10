@@ -11,7 +11,8 @@ var vista: Vista
 var motore = null        # Motore (una notte) o Classico (più notti)
 var schermo := "sala"
 var posti := {}          # slot -> {uid, nome, foto, tex}
-var opz := {"modo": "notte", "regole": "ultimate", "mazzo": "classico", "scelti": [], "finti": 0, "durata": 5, "voce": true}
+var opz := {"modo": "notte", "regole": "ultimate", "mazzo": "classico", "scelti": [], "finti": 0, "durata": 5, "voce": true, "tre_d": false}
+var piazza: Piazza3D = null   # la piazza 3D (si carica la prima volta che la si accende)
 var errore := ""
 var veloce := false
 var par := {}
@@ -60,6 +61,8 @@ func _ready() -> void:
 		cambia_modo(str(par["mazzo"]))
 	if par.has("muto"):
 		opz["voce"] = false
+	if par.has("tred"):
+		attiva_3d.call_deferred(true)
 	rete.inizia()
 	rete.avvia("")
 	if par.has("aiuto"):
@@ -218,6 +221,8 @@ func inizia() -> void:
 	pausa = false
 	narrazione = {"titolo": "Una notte sola" if not classico() else "Il villaggio", "testo": "Ognuno guardi in segreto la propria carta sul telefono."}
 	_parla("Benvenuti al villaggio. " + ("Stanotte qualcuno si trasformerà in Lupo Mannaro. " if not classico() else "Fra di voi si nascondono i Lupi Mannari. ") + "Ognuno guardi in segreto la propria carta sul telefono.")
+	if opz["tre_d"]:
+		_avvia_piazza(gl.size())
 	_cambiato()
 	motore.partita()
 
@@ -233,6 +238,9 @@ func _attendi(s: float) -> void:
 
 func nuova_partita() -> void:
 	motore = null
+	if piazza != null:
+		piazza.in_replay = false
+		piazza.mostra(false)
 	schermo = "sala"
 	narrazione = {"titolo": "", "testo": ""}
 	vista.fase_sfondo("sala")
@@ -280,6 +288,8 @@ func _evento_motore(e: Dictionary) -> void:
 			rete.suono("morte")
 		"fine":
 			rete.suono("fine")
+			if par.has("replay_auto"):
+				get_tree().create_timer(4.0).timeout.connect(rivedi)
 			fine_info = e
 			for p in motore.S["esito"]["vincitori"]:
 				var n: String = motore.nome(p)
@@ -335,6 +345,8 @@ func _process(dt: float) -> void:
 			vista.ridisegna()
 	elif not _annunci.is_empty() and motore != null and not str(motore.S.get("fase", "")) in ["voto", "ballottaggio", "fine"]:
 		annuncio = _annunci.pop_front()
+		if vista_3d():
+			piazza.parla(int(annuncio["p"]))
 		_annuncio_t = 3.0 if veloce else 8.0
 		var p: int = annuncio["p"]
 		var frasi: Array = motore.frasi(p, annuncio["d"])
@@ -410,6 +422,8 @@ func _cambiato() -> void:
 			seg[str(i)] = Dati.vela(JSON.stringify(motore.segreto(i)), str(g["uid"]) + ":" + rete.codice)
 	rete.segreti(seg)
 	rete.stato(d)
+	if vista_3d():
+		piazza.sincronizza(motore)
 	vista.ridisegna()
 
 ## il selfie del giocatore i (null se non c'è: la TV mostra l'iniziale)
@@ -547,3 +561,47 @@ func _atto(slot: int, k: String, v: String) -> void:
 		"ancora":
 			if motore != null and motore.S["fase"] == "fine":
 				nuova_partita()
+
+# ------------------------------------------------------------------ la piazza 3D
+## la TV mostra la piazza 3D invece del tavolo di carte
+func vista_3d() -> bool:
+	return opz["tre_d"] and piazza != null and schermo == "tavolo" and motore != null
+
+func attiva_3d(on: bool) -> void:
+	opz["tre_d"] = on
+	if on and piazza == null:
+		piazza = Piazza3D.new()
+		piazza.etichetta_cb = vista.etichetta_3d
+		get_tree().root.add_child.call_deferred(piazza)
+		await piazza.ready
+		piazza.mostra(false)
+		piazza.prepara(Piazza3D.BASE)
+	if piazza != null:
+		if on and motore != null and schermo == "tavolo":
+			await _avvia_piazza(motore.S["n"])
+		else:
+			piazza.mostra(on and schermo == "tavolo")
+	vista.ridisegna()
+
+func _avvia_piazza(n: int) -> void:
+	if piazza == null:
+		return
+	piazza.mostra(true)
+	await piazza.prepara(Piazza3D.BASE)
+	if motore == null:
+		return
+	piazza.nuova(n)
+	piazza.sincronizza(motore)
+	vista.ridisegna()
+
+## a fine partita: i personaggi veri rifanno tutta la storia
+func rivedi() -> void:
+	if vista_3d() and not piazza.pronta:
+		await piazza.prepara(Piazza3D.BASE)
+	if vista_3d() and not piazza.in_replay:
+		piazza.replay(motore)
+		vista.ridisegna()
+		while piazza.in_replay:
+			await get_tree().create_timer(0.5).timeout
+		piazza.sincronizza(motore)
+		vista.ridisegna()

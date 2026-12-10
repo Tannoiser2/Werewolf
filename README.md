@@ -42,3 +42,17 @@ tools/costruisci_web.sh && node tests/browser.mjs build/web /tmp/prova classico 
 ```
 
 Pubblicazione: commit con `[pubblica]` nel messaggio (o Actions › Pubblica › Run workflow).
+
+## La piazza 3D
+
+Nella sala, **PIAZZA 3D** sostituisce sulla TV il tavolo di carte con la piazza del villaggio: fondali dipinti che
+cambiano con la fase (notte, alba, giorno, tramonto per il voto, festa o luna rossa alla fine) e i personaggi in 3D.
+Durante la partita ognuno è un Villico finché non dichiara un ruolo; i morti cadono a terra; nel voto si alzano le mani.
+A fine partita **RIVEDI LA PARTITA** fa rifare l'intera storia ai personaggi veri, senza interruzioni.
+
+- Modelli: i 12 ruoli del gioco base fatti con Meshy da immagini in T-pose, ridotti a 20 mila triangoli, con lo
+  scheletro di Mixamo (`assets/3d/*.glb`); le animazioni stanno tutte in `assets/3d/animazioni.glb` e valgono per tutti.
+- Gli altri ruoli usano il modello più simile (`Piazza3D.SIMILI`) o il Villico.
+- Modelli e fondali non sono nel pacchetto del gioco: si scaricano solo quando si accende la piazza.
+- I motori registrano in `S["film"]` gli eventi della partita (chi guarda, ruba, scambia, attacca, vota, muore) per il replay.
+- `?piazza3d` mostra la prova a ciclo; `?tred` accende la piazza dalla sala.

@@ -34,7 +34,7 @@ await tv.setViewportSize({ width: LARG, height: ALT });
 tv.setDefaultTimeout(180000);
 const P = `${GIOCO}_${LARG}`;
 async function foto_tv(n) { try { await tv.screenshot({ path: `${out}/${P}_tv_${n}.png`, timeout: 180000 }); } catch (e) { console.log('foto TV non riuscita', n); } }
-tv.on('console', (m) => { if (m.type() === 'error') errori.push('TV: ' + m.text()); });
+tv.on('console', (m) => { if (m.type() === 'error') errori.push('TV: ' + m.text()); if (/DEBUG/.test(m.text())) console.log(m.text()); });
 tv.on('pageerror', (e) => errori.push('TV pageerror: ' + e.message));
 if (process.env.MENU) {
   await tv.goto('http://localhost:8765/index.html?rete=locale&noschermo');
@@ -44,7 +44,7 @@ if (process.env.MENU) {
   await tv.waitForTimeout(12000);
   await foto_tv('menu');
 }
-await tv.goto(`http://localhost:8765/index.html?rete=locale&auto=1&veloce&noschermo&mazzo=${GIOCO}&finti=${FINTI}&muto=1`);
+await tv.goto(`http://localhost:8765/index.html?rete=locale&auto=1&veloce&noschermo&mazzo=${GIOCO}&finti=${FINTI}&muto=1${process.env.EXTRA || ''}`);
 let codice = '';
 for (let i = 0; i < 240 && !codice; i++) {
   await tv.waitForTimeout(1000);
@@ -152,6 +152,7 @@ while (Date.now() - t0 < DURATA && !fine) {
 }
 await tv.waitForTimeout(2500);
 await foto_tv('fine');
+for (let k = 0; k < Number(process.env.REPLAY || 0); k++) { await tv.waitForTimeout(4000); await foto_tv('replay' + String(k).padStart(2, '0')); }
 await tel[0].screenshot({ path: `${out}/${P}_tel0_fine.png` });
 console.log('schermate viste:', Object.keys(visti).join(', '));
 console.log('partita finita:', fine, '- volte con pagina che scorre:', scorre);

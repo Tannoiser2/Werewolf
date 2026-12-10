@@ -109,8 +109,19 @@ func _diario(t: String) -> void:
 	if S["log"].size() > 60:
 		S["log"] = S["log"].slice(-60)
 
-func _storia(t: String) -> void:
+func _storia(t: String, ev := {}) -> void:
 	S["storia"].append(t)
+	_film(ev, t)
+
+## il "film" della partita per il replay in 3D: eventi con chi fa cosa a chi
+func _film(ev: Dictionary, t := "") -> void:
+	if ev.is_empty():
+		return
+	if not S.has("film"):
+		S["film"] = []
+	var e := ev.duplicate()
+	e["testo"] = t
+	S["film"].append(e)
 
 func informa(p: int, testo: String, carte := []) -> void:
 	G(p)["note"].append({"t": testo, "c": carte})
@@ -296,6 +307,7 @@ func frase_info(x: Dictionary) -> String:
 # ------------------------------------------------------------------ la notte
 func _notte() -> void:
 	S["notte"] += 1
+	_film({"t": "notte", "n": S["notte"]}, "Notte %d" % S["notte"])
 	S["fase"] = "notte"
 	S["passo"] = ""
 	S["voto"] = {}
@@ -374,16 +386,16 @@ func _notte() -> void:
 	if vittima >= 0:
 		var r := ruolo_di(vittima)
 		if vittima == protetto:
-			_storia("Notte %d: i Lupi attaccano %s, ma la Guardia del Corpo lo protegge." % [S["notte"], nome(vittima)])
+			_storia("Notte %d: i Lupi attaccano %s, ma la Guardia del Corpo lo protegge." % [S["notte"], nome(vittima)], {"t": "attacco", "l": lupi_vivi(), "b": vittima, "esito": "protetto"})
 		elif r == "cursed":
 			G(vittima)["r"] = "werewolf"
 			informa(vittima, "I Lupi ti hanno attaccato: la maledizione si è compiuta, ora sei un Lupo Mannaro!", [_carta(vittima)])
-			_storia("Notte %d: i Lupi attaccano il Maledetto %s, che diventa un Lupo." % [S["notte"], nome(vittima)])
+			_storia("Notte %d: i Lupi attaccano il Maledetto %s, che diventa un Lupo." % [S["notte"], nome(vittima)], {"t": "attacco", "l": lupi_vivi(), "b": vittima, "esito": "maledetto"})
 		elif r == "lt_criceto":
-			_storia("Notte %d: i Lupi attaccano il Criceto Mannaro %s, che non può morire." % [S["notte"], nome(vittima)])
+			_storia("Notte %d: i Lupi attaccano il Criceto Mannaro %s, che non può morire." % [S["notte"], nome(vittima)], {"t": "attacco", "l": lupi_vivi(), "b": vittima, "esito": "immune"})
 		else:
 			vittime.push_front(vittima)
-			_storia("Notte %d: i Lupi sbranano %s (%s)." % [S["notte"], nome(vittima), nome_ruolo(r)])
+			_storia("Notte %d: i Lupi sbranano %s (%s)." % [S["notte"], nome(vittima), nome_ruolo(r)], {"t": "attacco", "l": lupi_vivi(), "b": vittima, "esito": "morto"})
 	elif vittima == -2:
 		_storia("Notte %d: la Strega salva la vittima dei Lupi." % S["notte"])
 	# alba
@@ -411,6 +423,7 @@ func _muore(v: int, come: String) -> void:
 		return
 	G(v)["vivo"] = false
 	G(v)["svelato"] = not lupus()
+	_film({"t": "muore", "b": v}, "")
 	G(v)["morto_quando"] = "colpito dal Cacciatore" if come == "sparo" else "%s %d" % [come, S["notte"] if come == "notte" else S["giorno"]]
 	evento.emit({"t": "morte", "p": v})
 	if lupus():
@@ -432,7 +445,7 @@ func _muore(v: int, come: String) -> void:
 		S["passo"] = ""
 		if not c.is_empty():
 			var t := int(c[0])
-			_storia("Il Cacciatore %s spara a %s." % [nome(v), nome(t)])
+			_storia("Il Cacciatore %s spara a %s." % [nome(v), nome(t)], {"t": "spara", "a": v, "b": t})
 			_narra("Il Cacciatore", "Il Cacciatore spara a %s!" % nome(t))
 			await attendi.call(3.0)
 			await _muore(t, "sparo")
@@ -499,7 +512,7 @@ func _lupi(prima: bool) -> int:
 			informa(p, "I Lupi Mannari sono: %s." % ", ".join(nomi))
 			_fatto(p, {"t": "lupi", "l": lupi.duplicate()})
 			l.append([p, _d_visto("Lupi Mannari", "Riconoscetevi: i Lupi sono %s. Stanotte non si caccia." % ", ".join(nomi))])
-		_storia("Notte 1: i Lupi si riconoscono: %s." % ", ".join(nomi))
+		_storia("Notte 1: i Lupi si riconoscono: %s." % ", ".join(nomi), {"t": "lupi", "l": lupi.duplicate()})
 		await chiedi_tutti(l)
 		return -1
 	var prede := []
@@ -554,7 +567,7 @@ func _strega(vittima: int, protetto: int) -> Array:
 			uccide = int(c[0])
 			S["pozioni"]["veleno"] = false
 			informa(p, "Hai avvelenato %s." % nome(uccide))
-			_storia("Notte %d: la Strega avvelena %s (%s)." % [S["notte"], nome(uccide), nome_ruolo(ruolo_di(uccide))])
+			_storia("Notte %d: la Strega avvelena %s (%s)." % [S["notte"], nome(uccide), nome_ruolo(ruolo_di(uccide))], {"t": "visita", "a": p, "b": uccide})
 	return [salva, uccide]
 
 func _veggente(passo: String) -> int:
@@ -570,7 +583,7 @@ func _veggente(passo: String) -> int:
 	var t2 := "%s %s." % [nome(t), "È UN LUPO MANNARO!" if lupo else "non è un Lupo Mannaro"]
 	informa(p, t2)
 	_fatto(p, {"t": "lupo" if lupo else "umano", "p": t})
-	_storia("Notte %d: la Veggente %s controlla %s: %s." % [S["notte"], nome(p), nome(t), "Lupo" if lupo else "non Lupo"])
+	_storia("Notte %d: la Veggente %s controlla %s: %s." % [S["notte"], nome(p), nome(t), "Lupo" if lupo else "non Lupo"], {"t": "guarda", "a": p, "b": t})
 	await chiedi(p, _d_visto("Veggente", t2))
 	# Lupus in Tabula: la Veggente che indica il Criceto Mannaro lo uccide
 	if ruolo_di(t) == "lt_criceto":
@@ -651,7 +664,7 @@ func _mitomane() -> void:
 	if r in ["lt_lupo", "lt_veggente"]:
 		G(p)["r"] = r
 		informa(p, "%s è %s: ora lo sei anche tu!" % [nome(t), nome_ruolo(r)], [_carta(p)])
-		_storia("Il Mitomane %s indica %s e diventa %s." % [nome(p), nome(t), nome_ruolo(r)])
+		_storia("Il Mitomane %s indica %s e diventa %s." % [nome(p), nome(t), nome_ruolo(r)], {"t": "guarda", "a": p, "b": t})
 	else:
 		informa(p, "%s non è né un Lupo né la Veggente: resti un Umano." % nome(t))
 	await chiedi(p, _d_visto("Mitomane", G(p)["note"][-1]["t"]))
@@ -659,6 +672,7 @@ func _mitomane() -> void:
 # ------------------------------------------------------------------ il giorno
 func _giorno() -> void:
 	S["giorno"] += 1
+	_film({"t": "giorno", "n": S["giorno"]}, "Giorno %d" % S["giorno"])
 	S["fase"] = "giorno"
 	S["nominati"] = []
 	S["accusatori"] = []
@@ -701,6 +715,7 @@ func _accusa(a: int, b: int) -> void:
 	if not S.has("storico"):
 		S["storico"] = []
 	S["storico"].append({"b": b, "si": S["voto"]["voti"].duplicate()})
+	_film({"t": "voti", "b": b, "v": S["voto"]["voti"].duplicate()}, "Giorno %d: il villaggio vota su %s." % [S["giorno"], nome(b)])
 	var si := 0
 	var nomi := []
 	for k in S["voto"]["voti"]:
@@ -789,6 +804,7 @@ func _ballottaggio() -> void:
 	if not S.has("storico"):
 		S["storico"] = []
 	S["storico"].append({"sosp": sosp.duplicate(), "voti": S["voto"]["voti"].duplicate()})
+	_film({"t": "voti", "b": -1, "v": S["voto"]["voti"].duplicate()}, "Giorno %d: ballottaggio tra %s e %s." % [S["giorno"], nome(sosp[0]), nome(sosp[1])])
 	var linciato: int = sosp[0] if c2[sosp[0]] > c2[sosp[1]] else (sosp[1] if c2[sosp[1]] > c2[sosp[0]] else sosp[rng.randi() % 2])
 	_diario("Ballottaggio: %s %d, %s %d." % [nome(sosp[0]), c2[sosp[0]], nome(sosp[1]), c2[sosp[1]]])
 	_narra("Linciato", "Il villaggio ha deciso: %s viene linciato." % nome(linciato))

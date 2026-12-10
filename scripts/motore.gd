@@ -130,8 +130,19 @@ func _diario(t: String) -> void:
 	if S["log"].size() > 60:
 		S["log"] = S["log"].slice(-60)
 
-func _storia(t: String) -> void:
+func _storia(t: String, ev := {}) -> void:
 	S["storia"].append(t)
+	_film(ev, t)
+
+## il "film" della partita per il replay in 3D: eventi con chi fa cosa a chi
+func _film(ev: Dictionary, t := "") -> void:
+	if ev.is_empty():
+		return
+	if not S.has("film"):
+		S["film"] = []
+	var e := ev.duplicate()
+	e["testo"] = t
+	S["film"].append(e)
 
 ## informazione segreta per un giocatore (con le carte da mostrare)
 func informa(p: int, testo: String, carte := []) -> void:
@@ -459,7 +470,7 @@ func _sentinella(p: int) -> void:
 		return
 	S["scudi"].append(int(c[0]))
 	informa(p, "Hai messo lo scudo sulla carta di %s." % nome(int(c[0])))
-	_storia("La Sentinella (%s) mette lo scudo sulla carta di %s." % [nome(p), nome(int(c[0]))])
+	_storia("La Sentinella (%s) mette lo scudo sulla carta di %s." % [nome(p), nome(int(c[0]))], {"t": "protegge", "a": p, "b": int(c[0])})
 	_diario("Lo scudo della Sentinella è sulla carta di %s." % nome(int(c[0])))
 
 func _doppel(p: int) -> void:
@@ -473,7 +484,7 @@ func _doppel(p: int) -> void:
 	carta(p)["c"] = r
 	_fatto(p, {"t": "vista", "p": j, "r": r})
 	informa(p, "Hai guardato la carta di %s: è %s. Ora sei %s anche tu." % [nome(j), Dati.nome(r), Dati.nome(r)], [_vista(j)])
-	_storia("Il Doppelgänger (%s) guarda la carta di %s (%s) e diventa %s." % [nome(p), nome(j), Dati.nome(r), Dati.nome(r)])
+	_storia("Il Doppelgänger (%s) guarda la carta di %s (%s) e diventa %s." % [nome(p), nome(j), Dati.nome(r), Dati.nome(r)], {"t": "guarda", "a": p, "b": j})
 	await chiedi(p, _d_visto("Doppelgänger", "%s è %s: ora sei %s. %s" % [nome(j), Dati.nome(r), Dati.nome(r), Dati.abilita(r)], [_vista(j)]))
 	if r in IMMEDIATI:
 		await _fai(p, r)
@@ -499,7 +510,7 @@ func _lupi(chi: Array) -> void:
 		_fatto(p, {"t": "lupi", "l": tutti.duplicate()})
 		if tutti.size() > 1:
 			informa(p, "I Lupi Mannari sono: %s." % ", ".join(nomi))
-	_storia("I Lupi si riconoscono: %s." % (", ".join(nomi) if nomi.size() > 0 else "nessuno"))
+	_storia("I Lupi si riconoscono: %s." % (", ".join(nomi) if nomi.size() > 0 else "nessuno"), {"t": "lupi", "l": tutti.duplicate()} if tutti.size() > 0 else {})
 	if tutti.size() == 1 and r.get(chi[0], []) == ["si"]:
 		var p: int = chi[0]
 		var c := await chiedi(p, _d_centro("Lupo solitario", "Quale carta del centro guardi?"))
@@ -508,7 +519,7 @@ func _lupi(chi: Array) -> void:
 			_agito(p)
 			_fatto(p, {"t": "vista", "p": k, "r": ruolo_carta(carta(k))})
 			informa(p, "Sei l'unico Lupo. Al centro (carta %d) c'è %s." % [k - S["n"] + 1, nome_carta(carta(k))], [_vista(k)])
-			_storia("Il Lupo solitario (%s) guarda una carta al centro: %s." % [nome(p), nome_carta(carta(k))])
+			_storia("Il Lupo solitario (%s) guarda una carta al centro: %s." % [nome(p), nome_carta(carta(k))], {"t": "guarda", "a": p, "b": -1})
 			await chiedi(p, _d_visto("Lupo solitario", "Al centro c'è %s." % nome_carta(carta(k)), [_vista(k)]))
 	elif tutti.size() == 1:
 		informa(chi[0], "Sei l'unico Lupo Mannaro.")
@@ -529,7 +540,7 @@ func _alfa(p: int) -> void:
 	_fatto(p, {"t": "scambio", "a": j, "b": centro(3)})
 	_fatto(p, {"t": "vista", "p": j, "r": "werewolf"})
 	informa(p, "Hai dato la carta Lupo del centro a %s: ora è un Lupo." % nome(j))
-	_storia("Il Lupo Alfa (%s) dà la carta Lupo del centro a %s." % [nome(p), nome(j)])
+	_storia("Il Lupo Alfa (%s) dà la carta Lupo del centro a %s." % [nome(p), nome(j)], {"t": "visita", "a": p, "b": j})
 
 func _mistico(p: int) -> void:
 	var c := await chiedi(p, _d_giocatori("Lupo Mistico", "Di chi guardi la carta?", _altri(p), 0, 1))
@@ -539,7 +550,7 @@ func _mistico(p: int) -> void:
 	_agito(p)
 	_fatto(p, {"t": "vista", "p": j, "r": ruolo_carta(carta(j))})
 	informa(p, "La carta di %s è %s." % [nome(j), nome_carta(carta(j))], [_vista(j)])
-	_storia("Il Lupo Mistico (%s) guarda la carta di %s: %s." % [nome(p), nome(j), nome_carta(carta(j))])
+	_storia("Il Lupo Mistico (%s) guarda la carta di %s: %s." % [nome(p), nome(j), nome_carta(carta(j))], {"t": "guarda", "a": p, "b": j})
 	await chiedi(p, _d_visto("Lupo Mistico", "%s è %s." % [nome(j), nome_carta(carta(j))], [_vista(j)]))
 
 func _servitore(chi: Array) -> void:
@@ -587,7 +598,7 @@ func _veggente(p: int) -> void:
 		_agito(p)
 		_fatto(p, {"t": "vista", "p": j, "r": ruolo_carta(carta(j))})
 		informa(p, "La carta di %s è %s." % [nome(j), nome_carta(carta(j))], [_vista(j)])
-		_storia("La Veggente (%s) guarda la carta di %s: %s." % [nome(p), nome(j), nome_carta(carta(j))])
+		_storia("La Veggente (%s) guarda la carta di %s: %s." % [nome(p), nome(j), nome_carta(carta(j))], {"t": "guarda", "a": p, "b": j})
 		await chiedi(p, _d_visto("Veggente", "%s è %s." % [nome(j), nome_carta(carta(j))], [_vista(j)]))
 	elif c == ["c"]:
 		var k := await chiedi(p, _d_centro("Veggente", "Scegli due carte al centro.", 2, 2))
@@ -599,7 +610,7 @@ func _veggente(p: int) -> void:
 		_fatto(p, {"t": "vista", "p": a, "r": ruolo_carta(carta(a))})
 		_fatto(p, {"t": "vista", "p": b, "r": ruolo_carta(carta(b))})
 		informa(p, "Al centro ci sono %s e %s." % [nome_carta(carta(a)), nome_carta(carta(b))], [_vista(a), _vista(b)])
-		_storia("La Veggente (%s) guarda due carte al centro: %s e %s." % [nome(p), nome_carta(carta(a)), nome_carta(carta(b))])
+		_storia("La Veggente (%s) guarda due carte al centro: %s e %s." % [nome(p), nome_carta(carta(a)), nome_carta(carta(b))], {"t": "guarda", "a": p, "b": -1})
 		await chiedi(p, _d_visto("Veggente", "Al centro: %s e %s." % [nome_carta(carta(a)), nome_carta(carta(b))], [_vista(a), _vista(b)]))
 
 func _apprendista(p: int) -> void:
@@ -610,7 +621,7 @@ func _apprendista(p: int) -> void:
 	_agito(p)
 	_fatto(p, {"t": "vista", "p": a, "r": ruolo_carta(carta(a))})
 	informa(p, "Al centro c'è %s." % nome_carta(carta(a)), [_vista(a)])
-	_storia("L'Apprendista Veggente (%s) guarda una carta al centro: %s." % [nome(p), nome_carta(carta(a))])
+	_storia("L'Apprendista Veggente (%s) guarda una carta al centro: %s." % [nome(p), nome_carta(carta(a))], {"t": "guarda", "a": p, "b": -1})
 	await chiedi(p, _d_visto("Apprendista Veggente", "Al centro c'è %s." % nome_carta(carta(a)), [_vista(a)]))
 
 func _investigatore(p: int) -> void:
@@ -635,7 +646,7 @@ func _investigatore(p: int) -> void:
 		elif base == "tanner":
 			diventa = "conciatore"
 		informa(p, "La carta di %s è %s.%s" % [nome(j), nome_carta(carta(j)), (" Ora sei della sua squadra: " + ("Lupi Mannari." if diventa == "lupi" else "vinci se muori, come il Conciatore.")) if diventa != "" else ""], [_vista(j)])
-		_storia("L'Investigatore (%s) guarda la carta di %s: %s." % [nome(p), nome(j), nome_carta(carta(j))])
+		_storia("L'Investigatore (%s) guarda la carta di %s: %s." % [nome(p), nome(j), nome_carta(carta(j))], {"t": "guarda", "a": p, "b": j})
 		await chiedi(p, _d_visto("Investigatore", "%s è %s.%s" % [nome(j), nome_carta(carta(j)), " Ora sei della sua squadra." if diventa != "" else ""], [_vista(j)]))
 		if diventa != "":
 			carta(p)["t"] = diventa
@@ -655,7 +666,7 @@ func _ladro(p: int) -> void:
 	_fatto(p, {"t": "scambio", "a": p, "b": j})
 	_fatto(p, {"t": "vista", "p": p, "r": ruolo_carta(carta(p))})
 	informa(p, "Hai preso la carta di %s: ora sei %s." % [nome(j), nome_carta(carta(p))], [_vista(p)])
-	_storia("Il Ladro (%s) scambia la sua carta con quella di %s e diventa %s." % [nome(p), nome(j), nome_carta(carta(p))])
+	_storia("Il Ladro (%s) scambia la sua carta con quella di %s e diventa %s." % [nome(p), nome(j), nome_carta(carta(p))], {"t": "ruba", "a": p, "b": j})
 	await chiedi(p, _d_visto("Ladro", "Ora sei %s." % nome_carta(carta(p)), [_vista(p)]))
 
 func _strega(p: int) -> void:
@@ -675,7 +686,7 @@ func _strega(p: int) -> void:
 	_scambia(a, j)
 	_fatto(p, {"t": "scambio", "a": a, "b": j})
 	informa(p, "Al centro c'era %s: l'hai data a %s." % [vista["n"], "te stessa" if j == p else nome(j)], [vista])
-	_storia("La Strega (%s) prende %s dal centro e la dà a %s." % [nome(p), vista["n"], nome(j)])
+	_storia("La Strega (%s) prende %s dal centro e la dà a %s." % [nome(p), vista["n"], nome(j)], {"t": "visita", "a": p, "b": j})
 
 func _combinaguai(p: int) -> void:
 	var l := _altri(p)
@@ -688,7 +699,7 @@ func _combinaguai(p: int) -> void:
 	_scambia(int(c[0]), int(c[1]))
 	_fatto(p, {"t": "scambio", "a": int(c[0]), "b": int(c[1])})
 	informa(p, "Hai scambiato le carte di %s e %s." % [nome(int(c[0])), nome(int(c[1]))])
-	_storia("Il Combinaguai (%s) scambia le carte di %s e %s." % [nome(p), nome(int(c[0])), nome(int(c[1]))])
+	_storia("Il Combinaguai (%s) scambia le carte di %s e %s." % [nome(p), nome(int(c[0])), nome(int(c[1]))], {"t": "scambia", "a": p, "b": int(c[0]), "c": int(c[1])})
 
 func _scemo(p: int) -> void:
 	var c := await chiedi(p, _d_scelta("Scemo del Villaggio", "Sposti tutte le carte degli altri di un posto?", [["s", "Verso sinistra"], ["d", "Verso destra"], ["n", "No"]]))
@@ -713,7 +724,7 @@ func _scemo(p: int) -> void:
 	var verso := "sinistra" if c == ["s"] else "destra"
 	_fatto(p, {"t": "ruota", "l": pos, "v": c[0]})
 	informa(p, "Hai spostato le carte degli altri di un posto verso %s." % verso)
-	_storia("Lo Scemo del Villaggio (%s) sposta le carte degli altri verso %s." % [nome(p), verso])
+	_storia("Lo Scemo del Villaggio (%s) sposta le carte degli altri verso %s." % [nome(p), verso], {"t": "sveglia", "a": p})
 
 func _aura(p: int) -> void:
 	var nomi := []
@@ -727,7 +738,7 @@ func _aura(p: int) -> void:
 			ag.append(j)
 	_fatto(p, {"t": "aura", "l": ag})
 	informa(p, t)
-	_storia("La Veggente dell'Aura (%s) vede chi ha agito: %s." % [nome(p), ", ".join(nomi) if nomi.size() > 0 else "nessuno"])
+	_storia("La Veggente dell'Aura (%s) vede chi ha agito: %s." % [nome(p), ", ".join(nomi) if nomi.size() > 0 else "nessuno"], {"t": "sveglia", "a": p})
 	await chiedi(p, _d_visto("Veggente dell'Aura", t, []))
 
 func _ubriacone(p: int) -> void:
@@ -739,7 +750,7 @@ func _ubriacone(p: int) -> void:
 	_scambia(p, a)
 	_fatto(p, {"t": "scambio", "a": p, "b": a})
 	informa(p, "Hai scambiato la tua carta con la carta %d del centro: non sai più chi sei." % (a - S["n"] + 1))
-	_storia("L'Ubriacone (%s) prende la carta %d del centro: ora è %s." % [nome(p), a - S["n"] + 1, nome_carta(carta(p))])
+	_storia("L'Ubriacone (%s) prende la carta %d del centro: ora è %s." % [nome(p), a - S["n"] + 1, nome_carta(carta(p))], {"t": "guarda", "a": p, "b": -1})
 
 func _insonne(p: int) -> void:
 	if scudato(p):
@@ -747,7 +758,7 @@ func _insonne(p: int) -> void:
 		return
 	_fatto(p, {"t": "vista", "p": p, "r": ruolo_carta(carta(p))})
 	informa(p, "Alla fine della notte la tua carta è %s." % nome_carta(carta(p)), [_vista(p)])
-	_storia("L'Insonne (%s) guarda la sua carta: %s." % [nome(p), nome_carta(carta(p))])
+	_storia("L'Insonne (%s) guarda la sua carta: %s." % [nome(p), nome_carta(carta(p))], {"t": "sveglia", "a": p})
 	await chiedi(p, _d_visto("Insonne", "La tua carta ora è %s." % nome_carta(carta(p)), [_vista(p)]))
 
 func _rivelatore(p: int) -> void:
@@ -761,12 +772,12 @@ func _rivelatore(p: int) -> void:
 	var base := str(carta(j)["r"])
 	if Dati.lupo(base) or base == "tanner":
 		informa(p, "La carta di %s è %s: la rigiri coperta." % [nome(j), nome_carta(carta(j))], [_vista(j)])
-		_storia("Il Rivelatore (%s) gira la carta di %s: %s, e la rigira coperta." % [nome(p), nome(j), nome_carta(carta(j))])
+		_storia("Il Rivelatore (%s) gira la carta di %s: %s, e la rigira coperta." % [nome(p), nome(j), nome_carta(carta(j))], {"t": "guarda", "a": p, "b": j})
 		await chiedi(p, _d_visto("Rivelatore", "%s è %s: resta coperta." % [nome(j), nome_carta(carta(j))], [_vista(j)]))
 	else:
 		S["scoperte"].append(j)
 		informa(p, "La carta di %s è %s: resta scoperta per tutti." % [nome(j), nome_carta(carta(j))], [_vista(j)])
-		_storia("Il Rivelatore (%s) scopre la carta di %s: %s." % [nome(p), nome(j), nome_carta(carta(j))])
+		_storia("Il Rivelatore (%s) scopre la carta di %s: %s." % [nome(p), nome(j), nome_carta(carta(j))], {"t": "guarda", "a": p, "b": j})
 		_diario("La carta di %s è scoperta: %s." % [nome(j), nome_carta(carta(j))])
 
 func _curatore(p: int) -> void:
@@ -784,7 +795,7 @@ func _curatore(p: int) -> void:
 	var a: String = arts[rng.randi() % arts.size()]
 	S["artefatti"][str(j)] = a
 	informa(p, "Hai messo un artefatto sulla carta di %s." % ("te stesso" if j == p else nome(j)))
-	_storia("Il Curatore (%s) mette sulla carta di %s l'artefatto: %s." % [nome(p), nome(j), Dati.artefatto(a)["nome"]])
+	_storia("Il Curatore (%s) mette sulla carta di %s l'artefatto: %s." % [nome(p), nome(j), Dati.artefatto(a)["nome"]], {"t": "visita", "a": p, "b": j})
 	_diario("C'è un artefatto sulla carta di %s." % nome(j))
 
 # ------------------------------------------------------------------ voto e fine
@@ -842,7 +853,7 @@ func _esito() -> void:
 			var t := int(S["voti"][str(h)])
 			if not t in morti and not t in protetti:
 				morti.append(t)
-				_storia("Il Cacciatore (%s) porta con sé %s." % [nome(h), nome(t)])
+				_storia("Il Cacciatore (%s) porta con sé %s." % [nome(h), nome(t)], {"t": "spara", "a": h, "b": t})
 		k += 1
 	morti.sort()
 	S["morti"] = morti
