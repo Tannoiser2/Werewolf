@@ -43,7 +43,7 @@ tools/costruisci_web.sh && node tests/browser.mjs build/web /tmp/prova classico 
 
 Pubblicazione: commit con `[pubblica]` nel messaggio (o Actions › Pubblica › Run workflow).
 
-## La piazza 3D
+## La piazza animata (3D o 2D)
 
 Nella sala, **PIAZZA 3D** sostituisce sulla TV il tavolo di carte con la piazza del villaggio: fondali dipinti che
 cambiano con la fase (notte, alba, giorno, tramonto per il voto, festa o luna rossa alla fine) e i personaggi in 3D.
@@ -55,4 +55,6 @@ A fine partita **RIVEDI LA PARTITA** fa rifare l'intera storia ai personaggi ver
 - Gli altri ruoli usano il modello più simile (`Piazza3D.SIMILI`) o il Villico.
 - Modelli e fondali non sono nel pacchetto del gioco: si scaricano solo quando si accende la piazza.
 - I motori registrano in `S["film"]` gli eventi della partita (chi guarda, ruba, scambia, attacca, vota, muore) per il replay.
-- `?piazza3d` mostra la prova a ciclo; `?tred` accende la piazza dalla sala.
+- Nella sala il bottone PIAZZA ANIMATA passa da NO a 3D a 2D: la versione 2D usa le illustrazioni intere
+  (`assets/2d/*.webp`, tutti i 26 ruoli) come figure di carta sulla stessa piazza, con le stesse scene e lo stesso replay.
+- `?piazza3d` / `?piazza2d` mostrano la prova a ciclo; `?tred` o `?due_d` accendono la piazza dalla sala.

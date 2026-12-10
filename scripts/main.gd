@@ -11,7 +11,7 @@ var vista: Vista
 var motore = null        # Motore (una notte) o Classico (più notti)
 var schermo := "sala"
 var posti := {}          # slot -> {uid, nome, foto, tex}
-var opz := {"modo": "notte", "regole": "ultimate", "mazzo": "classico", "scelti": [], "finti": 0, "durata": 5, "voce": true, "tre_d": false}
+var opz := {"modo": "notte", "regole": "ultimate", "mazzo": "classico", "scelti": [], "finti": 0, "durata": 5, "voce": true, "tre_d": false, "piatto": false}
 var piazza: Piazza3D = null   # la piazza 3D (si carica la prima volta che la si accende)
 var errore := ""
 var veloce := false
@@ -61,15 +61,18 @@ func _ready() -> void:
 		cambia_modo(str(par["mazzo"]))
 	if par.has("muto"):
 		opz["voce"] = false
-	if par.has("tred"):
+	if par.has("tred") or par.has("due_d"):
+		opz["piatto"] = par.has("due_d")
 		attiva_3d.call_deferred(true)
 	rete.inizia()
 	rete.avvia("")
 	if par.has("aiuto"):
 		apri_aiuto(str(par["aiuto"]), int(par.get("pag", 0)))
-	if par.has("piazza3d"):
+	if par.has("piazza3d") or par.has("piazza2d"):
 		vista.visible = false
 		var pz := Piazza3D.new()
+		pz.piatto = par.has("piazza2d")
+		Piazza3D._piatto_globale = pz.piatto
 		get_tree().root.add_child.call_deferred(pz)
 		pz.ready.connect(pz.prova)
 		return
@@ -570,10 +573,26 @@ func _atto(slot: int, k: String, v: String) -> void:
 func vista_3d() -> bool:
 	return opz["tre_d"] and piazza != null and schermo == "tavolo" and motore != null
 
+## la piazza: NO -> 3D -> 2D (figure dipinte) -> NO
+func cicla_piazza() -> void:
+	if not opz["tre_d"]:
+		opz["piatto"] = false
+		attiva_3d(true)
+	elif not opz["piatto"]:
+		opz["piatto"] = true
+		attiva_3d(true)
+	else:
+		attiva_3d(false)
+
 func attiva_3d(on: bool) -> void:
 	opz["tre_d"] = on
+	if piazza != null and on and piazza.piatto != bool(opz["piatto"]):
+		piazza.queue_free()
+		piazza = null
 	if on and piazza == null:
 		piazza = Piazza3D.new()
+		piazza.piatto = bool(opz["piatto"])
+		Piazza3D._piatto_globale = piazza.piatto
 		piazza.etichetta_cb = vista.etichetta_3d
 		get_tree().root.add_child.call_deferred(piazza)
 		await piazza.ready

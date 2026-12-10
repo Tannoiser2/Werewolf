@@ -12,7 +12,8 @@ test -f build/web/index.pck
 cp -r web/telefono.html web/js web/css web/font build/web/
 cp assets/carte/*.webp build/web/img/carte/
 cp assets/artefatti/*.webp build/web/img/artefatti/
-mkdir -p build/web/3d build/web/fondali
+mkdir -p build/web/3d build/web/fondali build/web/2d
+cp assets/2d/*.webp build/web/2d/
 cp assets/3d/*.glb build/web/3d/
 cp assets/fondali/*.webp build/web/fondali/
 cp data/ruoli.json data/aiuto.json data/classico.json build/web/data/

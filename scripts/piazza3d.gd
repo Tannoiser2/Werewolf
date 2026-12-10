@@ -53,6 +53,12 @@ const ALZO_GRADI := 3.5
 var lontano := 1.0   # quanto allontanare la camera per far stare tutti (dipende dal numero di giocatori)
 var guardo_z := 0.0
 var tocchi := {}
+## true: le figure sono le illustrazioni 2D intere (teatrino di carta), non i modelli 3D
+var piatto := false
+var figure := {}   # id ruolo -> Texture2D (versione 2D)
+const RUOLI_2D := ["alpha_wolf", "apprentice_seer", "aura_seer", "bodyguard", "curator", "cursed", "doppelganger", "dream_wolf",
+	"drunk", "hunter", "insomniac", "mason", "minion", "mystic_wolf", "paranormal_investigator", "prince", "revealer", "robber",
+	"seer", "sentinel", "tanner", "troublemaker", "village_idiot", "villager", "werewolf", "witch"]
 var dist0 := 0.0
 var ang0 := 0.0
 
@@ -137,10 +143,14 @@ func prepara(nomi: Array) -> void:
 	var tot := FONDALI.size() + nomi.size() + 1
 	var fatti := 0
 	l.text = "Il villaggio si prepara..."
-	var anims: Node = await _gltf("3d/animazioni.glb")
-	var ap: AnimationPlayer = anims.find_children("*", "AnimationPlayer", true, false)[0]
+	if piatto:
+		nomi = ["panca"]
+		tot = FONDALI.size() + RUOLI_2D.size() + 1
+	var anims: Node = Node.new() if piatto else await _gltf("3d/animazioni.glb")
 	libreria = AnimationLibrary.new()
-	for n in ap.get_animation_list():
+	var aps := anims.find_children("*", "AnimationPlayer", true, false)
+	for n in (aps[0].get_animation_list() if aps.size() > 0 else []):
+		var ap: AnimationPlayer = aps[0]
 		if "|" in n:
 			continue
 		var a: Animation = ap.get_animation(n).duplicate(true)
@@ -171,6 +181,17 @@ func prepara(nomi: Array) -> void:
 			modelli[n] = await _gltf("3d/%s.glb" % n)
 		fatti += 1
 		l.text = "Arrivano gli abitanti... %d%%" % (100 * fatti / tot)
+	if piatto:
+		for r in RUOLI_2D:
+			if figure.has(r):
+				continue
+			var b := await _scarica("2d/%s.webp" % r)
+			var im := Image.new()
+			if im.load_webp_from_buffer(b) == OK:
+				im.generate_mipmaps()
+				figure[r] = ImageTexture.create_from_image(im)
+			fatti += 1
+			l.text = "Arrivano gli abitanti... %d%%" % (100 * fatti / tot)
 	cl.queue_free()
 	pronta = true
 	caricando = false
@@ -230,6 +251,9 @@ func imposta_fondale(nome: String, durata := 1.5) -> void:
 
 ## un personaggio in piazza: modello = id del ruolo (villager, werewolf, seer, ...), già caricato con prepara()
 func aggiungi(id: String, modello: String, pos: Vector3, guarda := Vector3(0, 0, 4)) -> void:
+	if piatto:
+		_aggiungi_figura(id, modello, pos)
+		return
 	var n: Node3D = modelli[modello].duplicate()
 	add_child(n)
 	n.position = pos
@@ -304,10 +328,16 @@ func grigio(id: String, on: bool) -> void:
 	if not attori.has(id) or bool(attori[id].get("grigio", false)) == on:
 		return
 	attori[id]["grigio"] = on
+	if piatto:
+		attori[id]["mat"].set_shader_parameter("grigio", 1.0 if on else 0.0)
+		return
 	for x in attori[id]["mats"]:
 		x[0].set_surface_override_material(x[1], x[3] if on else x[2])
 
 func _guarda(n: Node3D, verso: Vector3) -> void:
+	if piatto:
+		_specchia(n, verso)
+		return
 	var d := verso - n.position
 	d.y = 0
 	if d.length() > 0.01:
@@ -317,6 +347,15 @@ func fai(id: String, anim: String, fusione := 0.35, velocita := 1.0) -> void:
 	if not attori.has(id):
 		return
 	var a: Dictionary = attori[id]
+	if piatto:
+		if anim == "fermo":
+			anim = a.get("idle", "fermo")
+		a["seduto"] = anim in SEDUTE or anim == "siede"
+		a["a_terra"] = anim in ["muore", "atterrato"]
+		a["anim"] = anim
+		a["t0"] = Time.get_ticks_msec() / 1000.0
+		a["vel_a"] = velocita
+		return
 	var ap: AnimationPlayer = a["ap"]
 	if anim == "fermo":
 		anim = a.get("idle", "fermo")
@@ -333,6 +372,9 @@ func fai(id: String, anim: String, fusione := 0.35, velocita := 1.0) -> void:
 ## aspetta la fine di un'animazione non ciclica
 func fai_e_aspetta(id: String, anim: String, velocita := 1.0) -> void:
 	fai(id, anim, 0.3, velocita)
+	if piatto:
+		await get_tree().create_timer(float(DURATE_2D.get(anim, 1.0)) / velocita).timeout
+		return
 	var ap: AnimationPlayer = attori[id]["ap"]
 	await get_tree().create_timer(maxf(0.1, ap.get_animation(anim).length / velocita - 0.05)).timeout
 
@@ -353,6 +395,10 @@ func cammina(id: String, verso: Vector3, anim := "furtivo", _velocita := 0.9) ->
 
 func guarda(id: String, verso: Vector3) -> void:
 	var n: Node3D = attori[id]["nodo"]
+	if piatto:
+		_specchia(n, verso)
+		await get_tree().create_timer(0.15).timeout
+		return
 	var d := verso - n.position
 	if Vector2(d.x, d.z).length() < 0.01:
 		return
@@ -437,6 +483,7 @@ const SIMILI := {"alpha_wolf": "werewolf", "mystic_wolf": "werewolf", "dream_wol
 	"lt_mitomane": "doppelganger"}
 
 var n_gioc := 0
+static var _piatto_globale := false
 var etichetta_cb: Callable  # func(i: int) -> Control: nome e selfie sopra la testa
 var strato_nomi: CanvasLayer
 var didascalia: Label
@@ -456,6 +503,8 @@ var _ultimo_m = null
 
 ## il modello di un ruolo; i Villici hanno cinque facce diverse, una per giocatore
 static func modello_di(r: String, i := 0) -> String:
+	if r in RUOLI_2D and not r in BASE and _piatto_globale:
+		return r
 	var m := r if r in BASE else str(SIMILI.get(r, "villager"))
 	if m == "villager":
 		return VILLICI[(i * 3 + 1) % VILLICI.size()]
@@ -491,7 +540,7 @@ func _dentro() -> void:
 ## il semicerchio si apre di più e si allarga con il numero di giocatori (circa 85 cm a testa)
 func _geometria(n: int) -> void:
 	# un semicerchio schiacciato: largo quanto serve, ma poco profondo, così nessuno finisce lontano sul fondale
-	larghezza = clampf(0.36 * n, 1.8, 3.9)
+	larghezza = clampf((0.42 if piatto else 0.36) * n, 1.8, 4.4 if piatto else 3.9)
 	raggio = clampf(0.2 * n, 1.2, 1.9)
 	centro_c = Vector3(0, 0, 0.7)
 	lontano = maxf(1.0, (1.5 * larghezza + 1.3) / 5.4)
@@ -588,8 +637,9 @@ func _metti(i: int, modello: String) -> void:
 		var vecchio: Node3D = attori[id]["nodo"]
 		pos_v = vecchio.position
 		rot = vecchio.rotation.y
-		var ap: AnimationPlayer = attori[id]["ap"]
-		anim = ap.current_animation
+		if attori[id].has("ap"):
+			var ap: AnimationPlayer = attori[id]["ap"]
+			anim = ap.current_animation
 		vecchi = attori[id]
 		vecchio.queue_free()
 		attori.erase(id)
@@ -602,9 +652,12 @@ func _metti(i: int, modello: String) -> void:
 	if vecchi.get("grigio", false):
 		grigio(id, true)
 	modello_att[id] = modello
-	var sk: Skeleton3D = attori[id]["nodo"].find_children("*", "Skeleton3D", true, false)[0]
-	attori[id]["sk"] = sk
-	attori[id]["testa"] = sk.find_bone("mixamorig_HeadTop_End")
+	if not piatto:
+		var sk: Skeleton3D = attori[id]["nodo"].find_children("*", "Skeleton3D", true, false)[0]
+		attori[id]["sk"] = sk
+		attori[id]["testa"] = sk.find_bone("mixamorig_HeadTop_End")
+	elif vecchi.has("anim"):
+		anim = str(vecchi["anim"])
 	if anim != "":
 		fai(id, anim, 0.0)
 
@@ -625,6 +678,8 @@ func _etichette() -> void:
 			attori[id]["tag"] = c
 
 func _process(_d: float) -> void:
+	if piatto and visible:
+		_anima_figure()
 	if strato_nomi == null or not visible:
 		return
 	for id in attori:
@@ -634,9 +689,11 @@ func _process(_d: float) -> void:
 		if not a.has("tag"):
 			continue
 		var c: Control = a["tag"]
-		var sk: Skeleton3D = a["sk"]
 		var p: Vector3 = a["nodo"].global_position + Vector3(0, 1.95, 0)
-		if int(a["testa"]) >= 0:
+		if piatto:
+			p = a["perno"].global_transform * Vector3(0, float(a["alt"]) + 0.08, 0)
+		elif int(a["testa"]) >= 0:
+			var sk: Skeleton3D = a["sk"]
 			p = sk.global_transform * sk.get_bone_global_pose(int(a["testa"])).origin + Vector3(0, 0.12, 0)
 		if cam.is_position_behind(p):
 			c.visible = false
@@ -676,6 +733,15 @@ func indica(id: String, verso: String) -> void:
 	if not attori.has(id):
 		return
 	var a: Dictionary = attori[id]
+	if piatto:
+		# la figura si sporge verso chi accusa
+		if verso != "" and attori.has(verso):
+			_specchia(a["nodo"], pos(verso))
+			a["sporgi"] = -0.16 if pos(verso).x < a["nodo"].position.x else 0.16
+		else:
+			a["sporgi"] = 0.0
+		await get_tree().create_timer(0.3).timeout
+		return
 	var sk: Skeleton3D = a["sk"]
 	if not a.has("mira"):
 		var mira := Node3D.new()
@@ -1177,6 +1243,9 @@ func replay(m) -> void:
 func prova() -> void:
 	await prepara(MODELLI)
 	var nomi := BASE + ["villager_contadina", "villager_anziano", "villager_fornaia", "villager_ragazzo"]
+	if piatto:
+		nomi = ["villager", "werewolf", "seer", "witch", "bodyguard", "hunter", "villager_contadina", "prince", "cursed", "mason",
+			"villager_anziano", "drunk", "alpha_wolf", "village_idiot", "insomniac", "villager_fornaia"]
 	_dentro()
 	n_gioc = nomi.size()
 	_geometria(n_gioc)
@@ -1185,9 +1254,10 @@ func prova() -> void:
 	for k in nomi.size():
 		aggiungi(str(k), nomi[k], posto(k, n_gioc), centro())
 		modello_att[str(k)] = nomi[k]
-		var sk: Skeleton3D = attori[str(k)]["nodo"].find_children("*", "Skeleton3D", true, false)[0]
-		attori[str(k)]["sk"] = sk
-		attori[str(k)]["testa"] = sk.find_bone("mixamorig_HeadTop_End")
+		if not piatto:
+			var sk: Skeleton3D = attori[str(k)]["nodo"].find_children("*", "Skeleton3D", true, false)[0]
+			attori[str(k)]["sk"] = sk
+			attori[str(k)]["testa"] = sk.find_bone("mixamorig_HeadTop_End")
 		fai(str(k), "seduto", 0.0)
 	var lupo := "1"
 	var vitt := "0"
@@ -1211,3 +1281,158 @@ func prova() -> void:
 			attori[id]["nodo"].position = posto(int(id), n_gioc)
 			_guarda(attori[id]["nodo"], centro())
 			fai(id, "seduto", 0.0)
+
+# ------------------------------------------------------------------ le figure 2D: un teatrino di carta sulla stessa piazza
+const DURATE_2D := {"alza": 0.35, "siede": 0.35, "muore": 1.0, "atterrato": 0.9, "ululato": 1.8, "trionfo": 1.6, "mano_su": 1.2,
+	"assalto": 0.8, "balzo": 0.5}
+var _sh_figura: Shader = null
+
+func _shader_figura() -> Shader:
+	if _sh_figura == null:
+		_sh_figura = Shader.new()
+		_sh_figura.code = """shader_type spatial;
+render_mode unshaded, cull_disabled, depth_prepass_alpha;
+uniform sampler2D tex : source_color, filter_linear_mipmap;
+uniform vec4 tinta : source_color = vec4(1.0);
+uniform float grigio = 0.0;
+uniform float specchio = 0.0;
+void fragment() {
+	vec2 uv = UV;
+	if (specchio > 0.5) { uv.x = 1.0 - uv.x; }
+	vec4 c = texture(tex, uv);
+	float g = dot(c.rgb, vec3(0.299, 0.587, 0.114));
+	ALBEDO = mix(c.rgb, vec3(g) * 0.95, grigio) * tinta.rgb;
+	ALPHA = c.a;
+	ALPHA_SCISSOR_THRESHOLD = 0.4;
+}"""
+	return _sh_figura
+
+func _aggiungi_figura(id: String, ruolo: String, pos: Vector3) -> void:
+	var r := ruolo
+	var variante := 0
+	if r.begins_with("villager"):
+		variante = VILLICI.find(r)
+		r = "villager"
+	if not figure.has(r):
+		r = "villager"
+	var tex: Texture2D = figure.get(r)
+	var n := Node3D.new()
+	add_child(n)
+	n.position = pos
+	var perno := Node3D.new()
+	n.add_child(perno)
+	var alt := 1.72 if not "wolf" in r else 1.85
+	alt *= [1.0, 0.95, 1.02, 0.93, 0.9][maxi(variante, 0) % 5]
+	var lar := alt * float(tex.get_width()) / float(tex.get_height()) if tex else alt * 0.5
+	var mi := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(lar, alt)
+	mi.mesh = q
+	mi.position = Vector3(0, alt * 0.5, 0)
+	var mat := ShaderMaterial.new()
+	mat.shader = _shader_figura()
+	mat.set_shader_parameter("tex", tex)
+	# i cinque villici: stessa figura, ma girata e con una tinta diversa
+	var tinte := [Color(1, 1, 1), Color(1.0, 0.9, 0.85), Color(0.9, 0.95, 1.0), Color(1.0, 0.97, 0.85), Color(0.92, 1.0, 0.9)]
+	mat.set_shader_parameter("tinta", tinte[maxi(variante, 0) % 5])
+	mi.material_override = mat
+	perno.add_child(mi)
+	# ombra morbida sotto i piedi
+	var om := MeshInstance3D.new()
+	var qo := QuadMesh.new()
+	qo.size = Vector2(lar * 0.9, 0.5)
+	qo.orientation = PlaneMesh.FACE_Y
+	om.mesh = qo
+	var g := GradientTexture2D.new()
+	g.fill = GradientTexture2D.FILL_RADIAL
+	g.fill_from = Vector2(0.5, 0.5)
+	g.fill_to = Vector2(1.0, 0.5)
+	var gr := Gradient.new()
+	gr.set_color(0, Color(0, 0, 0, 0.5))
+	gr.set_color(1, Color(0, 0, 0, 0))
+	g.gradient = gr
+	var sm := StandardMaterial3D.new()
+	sm.albedo_texture = g
+	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	om.material_override = sm
+	om.position.y = 0.01
+	n.add_child(om)
+	attori[id] = {"nodo": n, "perno": perno, "fig": mi, "mat": mat, "alt": alt, "tinta": tinte[maxi(variante, 0) % 5],
+		"idle": IDLE[randi() % IDLE.size()], "vel": randf_range(0.85, 1.15), "fase": randf() * TAU, "anim": "fermo",
+		"t0": 0.0, "sporgi": 0.0, "mats": [], "specchio": variante % 2 == 1}
+	mat.set_shader_parameter("specchio", 1.0 if variante % 2 == 1 else 0.0)
+
+func _specchia(n: Node3D, verso: Vector3) -> void:
+	for id in attori:
+		if attori[id]["nodo"] == n:
+			var a: Dictionary = attori[id]
+			var dx := verso.x - n.position.x
+			if absf(dx) > 0.05:
+				# le illustrazioni guardano verso destra: a sinistra si girano
+				a["mat"].set_shader_parameter("specchio", 1.0 if dx < 0 else 0.0)
+			return
+
+## i movimenti delle figure: respiro, passi, salti, cadute (calcolati a ogni fotogramma)
+func _anima_figure() -> void:
+	var ora := Time.get_ticks_msec() / 1000.0
+	# le figure dipinte prendono appena il colore della luce della scena (più scure di notte, mai buie)
+	var luce_c: Color = Color.WHITE.lerp(luce.light_color, 0.35) * clampf(luce.light_energy + 0.3, 0.7, 1.0)
+	luce_c.a = 1.0
+	for id in attori:
+		var a: Dictionary = attori[id]
+		if not a.has("perno"):
+			continue
+		var p: Node3D = a["perno"]
+		var t := (ora - float(a["t0"])) * float(a.get("vel_a", 1.0))
+		var c := ora * float(a["vel"]) + float(a["fase"])
+		var an := str(a["anim"])
+		var y := 0.0
+		var rz := float(a["sporgi"])
+		var sy := 1.0 + 0.012 * sin(c * 2.4)
+		var sx := 1.0
+		match an:
+			"seduto", "fermo", "idle1", "idle2", "idle3", "idle4":
+				rz += 0.02 * sin(c * 0.9)
+			"sonnecchia_seduto", "sonnecchia", "dorme":
+				rz += 0.07 + 0.015 * sin(c * 0.6)
+				sy = 0.97 + 0.01 * sin(c * 1.2)
+			"parla", "litiga":
+				y = 0.035 * absf(sin(c * 5.0))
+				rz += 0.05 * sin(c * 3.0) * (1.6 if an == "litiga" else 1.0)
+			"paura":
+				rz += 0.03 * sin(ora * 38.0)
+				sy = 0.94
+			"no_dito":
+				rz += 0.09 * sin(ora * 7.0)
+			"mano_su":
+				y = 0.12 * maxf(0.0, sin(minf(t, 0.6) / 0.6 * PI))
+				sy = 1.05
+			"trionfo":
+				y = 0.18 * absf(sin(t * 4.5))
+				sy = 1.04
+			"cammina", "furtivo", "abbattuto", "corre":
+				var f := 7.0 if an == "corre" else (3.0 if an == "abbattuto" else 4.5)
+				y = (0.06 if an != "abbattuto" else 0.02) * absf(sin(t * f))
+				rz += 0.05 * sin(t * f) + (0.12 if an == "abbattuto" else (0.08 if an == "furtivo" else 0.0))
+				if an == "furtivo":
+					sy = 0.93
+			"ululato":
+				sy = 1.0 + 0.08 * sin(minf(t, 1.6) / 1.6 * PI)
+				rz += 0.04 * sin(ora * 25.0) * sin(minf(t, 1.6) / 1.6 * PI)
+			"assalto", "balzo":
+				y = 0.35 * sin(minf(t, 0.6) / 0.6 * PI)
+				rz += -0.35 if bool(a["mat"].get_shader_parameter("specchio") > 0.5) else 0.35
+			"muore", "atterrato":
+				# cade di lato e resta a terra
+				var k := clampf(t / 0.8, 0.0, 1.0)
+				var lato := 1.0 if int(id) % 2 == 0 else -1.0
+				rz = lato * (PI * 0.5) * (k * k)
+				y = 0.0
+			"alza", "siede":
+				sy = 0.96
+		p.position.y = y
+		p.rotation.z = -rz
+		p.scale = Vector3(sx, sy, 1.0)
+		var morto: bool = an in ["muore", "atterrato"]
+		a["mat"].set_shader_parameter("tinta", Color(a["tinta"]) * (luce_c * (0.75 if morto else 1.0)))

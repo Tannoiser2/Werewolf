@@ -320,8 +320,8 @@ func _sala() -> void:
 	rv.add_child(bottone("VOCE: " + ("SÌ" if o["voce"] else "NO"), 17, func(): _voce_locale(), true, 248, Color(0.16, 0.2, 0.32)))
 	rv.add_child(bottone("TUTORIAL E REGOLE", 17, func(): main.apri_aiuto("tutorial", 0), true, 248, Color(0.16, 0.2, 0.32)))
 	co.add_child(rv)
-	co.add_child(bottone("PIAZZA 3D: " + ("SÌ" if o.get("tre_d", false) else "NO") + "   (personaggi animati e replay)", 17,
-		func(): main.attiva_3d(not o.get("tre_d", false)), true, 504, Color(0.42, 0.2, 0.5) if o.get("tre_d", false) else Color(0.16, 0.2, 0.32)))
+	var pz := "NO" if not o.get("tre_d", false) else ("2D, FIGURE DIPINTE" if o.get("piatto", false) else "3D")
+	co.add_child(bottone("PIAZZA ANIMATA: " + pz, 17, main.cicla_piazza, true, 504, Color(0.42, 0.2, 0.5) if o.get("tre_d", false) else Color(0.16, 0.2, 0.32)))
 	co.add_child(bottone("INIZIA LA PARTITA", 26, main.inizia, main.puo_iniziare(), 504, Color(0.15, 0.5, 0.25)))
 	po.add_child(co)
 	metti(po, Vector2(W - 580, alto), Vector2(544, 0))
@@ -666,7 +666,7 @@ func _colonna(m: Motore, x: float, y: float, w: float, h: float) -> void:
 			main.rete.parla("", false)
 		ridisegna(), true, (w - 10) * 0.5, Color(0.16, 0.2, 0.32)))
 	col.add_child(rb)
-	col.add_child(bottone("PIAZZA 3D", 22, func(): main.attiva_3d(true), true, w, Color(0.42, 0.2, 0.5)))
+	col.add_child(bottone("PIAZZA ANIMATA", 22, func(): main.attiva_3d(true), true, w, Color(0.42, 0.2, 0.5)))
 	metti(col, Vector2(x, y), Vector2(w, h))
 
 ## una dichiarazione appena fatta, in grande
@@ -1100,7 +1100,7 @@ func _colonna_classico(m: Classico, x: float, y: float, w: float, h: float) -> v
 			main.rete.parla("", false)
 		ridisegna(), true, (w - 10) * 0.5, Color(0.16, 0.2, 0.32)))
 	col.add_child(rb)
-	col.add_child(bottone("PIAZZA 3D", 22, func(): main.attiva_3d(true), true, w, Color(0.42, 0.2, 0.5)))
+	col.add_child(bottone("PIAZZA ANIMATA", 22, func(): main.attiva_3d(true), true, w, Color(0.42, 0.2, 0.5)))
 	metti(col, Vector2(x, y), Vector2(w, h))
 
 # ------------------------------------------------------------------ aiuto sulla TV
