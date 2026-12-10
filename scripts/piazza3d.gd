@@ -83,6 +83,8 @@ func _scarica(rel: String) -> PackedByteArray:
 		return FileAccess.get_file_as_bytes("res://assets/" + rel)
 	var url := str(JavaScriptBridge.eval("new URL('%s', location.href).href" % rel))
 	var h := HTTPRequest.new()
+	# sul web il browser decomprime già da sé (GitHub Pages manda i .glb compressi): Godot non deve rifarlo
+	h.accept_gzip = false
 	add_child(h)
 	h.request(url)
 	var r: Array = await h.request_completed
