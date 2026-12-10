@@ -1,0 +1,306 @@
+{
+ "ruoli": [
+  {
+   "id": "sentinel",
+   "nome": "Sentinella",
+   "squadra": "villaggio",
+   "set": "daybreak",
+   "copie": 1,
+   "abilita": "Di notte puoi mettere lo scudo sulla carta di un altro giocatore: per tutta la notte nessuno può guardarla né spostarla.",
+   "consiglio": "Proteggi chi ha un ruolo prezioso. Lo scudo si vede sulla TV, quindi tutti sapranno dove l'hai messo."
+  },
+  {
+   "id": "doppelganger",
+   "nome": "Doppelgänger",
+   "squadra": "villaggio",
+   "set": "base",
+   "copie": 1,
+   "abilita": "Guardi la carta di un altro giocatore e diventi quel ruolo (e della sua squadra). Se ha un'azione notturna la fai subito.",
+   "consiglio": "Sei ciò che hai copiato: se hai copiato un Lupo, ora sei un Lupo."
+  },
+  {
+   "id": "werewolf",
+   "nome": "Lupo Mannaro",
+   "squadra": "lupi",
+   "set": "base",
+   "copie": 2,
+   "abilita": "Ti svegli con gli altri Lupi e vi riconoscete. Se sei l'unico Lupo puoi guardare una carta al centro.",
+   "consiglio": "Di giorno fingi un ruolo del villaggio: le carte al centro sono i bluff più sicuri."
+  },
+  {
+   "id": "alpha_wolf",
+   "nome": "Lupo Alfa",
+   "squadra": "lupi",
+   "set": "daybreak",
+   "copie": 1,
+   "abilita": "Ti svegli con i Lupi. Poi scambi la carta Lupo in più al centro con la carta di un giocatore che non è un Lupo: diventa un Lupo.",
+   "consiglio": "Crei un nuovo Lupo: a volte conviene trasformare chi ha più informazioni."
+  },
+  {
+   "id": "mystic_wolf",
+   "nome": "Lupo Mistico",
+   "squadra": "lupi",
+   "set": "daybreak",
+   "copie": 1,
+   "abilita": "Ti svegli con i Lupi. Poi puoi guardare la carta di un altro giocatore.",
+   "consiglio": "Sai cosa è davvero qualcuno: usalo per un bluff credibile."
+  },
+  {
+   "id": "dream_wolf",
+   "nome": "Lupo Sognatore",
+   "squadra": "lupi",
+   "set": "daybreak",
+   "copie": 1,
+   "abilita": "Sei un Lupo ma dormi: non vedi gli altri Lupi, però loro sanno chi sei.",
+   "consiglio": "Non sai chi sono i tuoi compagni: ascolta bene e difendi chi difende te."
+  },
+  {
+   "id": "minion",
+   "nome": "Servitore",
+   "squadra": "lupi",
+   "set": "base",
+   "copie": 1,
+   "abilita": "Scopri chi sono i Lupi (loro non sanno chi sei). Vinci con loro; se muori tu e nessun Lupo, i Lupi vincono comunque.",
+   "consiglio": "Attira i sospetti su di te: se ti giustiziano al posto di un Lupo, la tua squadra vince."
+  },
+  {
+   "id": "mason",
+   "nome": "Massone",
+   "squadra": "villaggio",
+   "set": "base",
+   "copie": 2,
+   "abilita": "Ti svegli con l'altro Massone e vi riconoscete. Se non c'è, l'altra carta è al centro.",
+   "consiglio": "Due Massoni che si confermano a vicenda sono quasi sicuramente Buoni."
+  },
+  {
+   "id": "seer",
+   "nome": "Veggente",
+   "squadra": "villaggio",
+   "set": "base",
+   "copie": 1,
+   "abilita": "Puoi guardare la carta di un altro giocatore, oppure due carte al centro.",
+   "consiglio": "Le informazioni migliori della notte: dille, ma ricorda che le carte possono essere state scambiate dopo."
+  },
+  {
+   "id": "apprentice_seer",
+   "nome": "Apprendista Veggente",
+   "squadra": "villaggio",
+   "set": "daybreak",
+   "copie": 1,
+   "abilita": "Puoi guardare una carta al centro.",
+   "consiglio": "Sapere cosa c'è al centro smaschera chi dichiara quel ruolo."
+  },
+  {
+   "id": "paranormal_investigator",
+   "nome": "Investigatore del Paranormale",
+   "squadra": "villaggio",
+   "set": "daybreak",
+   "copie": 1,
+   "abilita": "Guardi fino a due carte di altri giocatori, una alla volta. Se vedi un Lupo o il Conciatore ti fermi e diventi della sua squadra.",
+   "consiglio": "Se hai visto un Lupo, ora giochi con i Lupi."
+  },
+  {
+   "id": "robber",
+   "nome": "Ladro",
+   "squadra": "villaggio",
+   "set": "base",
+   "copie": 1,
+   "abilita": "Puoi scambiare la tua carta con quella di un altro giocatore, poi guardi la tua nuova carta: sei quel ruolo.",
+   "consiglio": "Se hai rubato un Lupo ora sei tu il Lupo, e lui è il Ladro (del villaggio)."
+  },
+  {
+   "id": "witch",
+   "nome": "Strega",
+   "squadra": "villaggio",
+   "set": "daybreak",
+   "copie": 1,
+   "abilita": "Puoi guardare una carta al centro; se lo fai, devi scambiarla con la carta di un giocatore (anche la tua).",
+   "consiglio": "Puoi dare un Lupo a qualcuno, o prendere un ruolo utile per te."
+  },
+  {
+   "id": "troublemaker",
+   "nome": "Combinaguai",
+   "squadra": "villaggio",
+   "set": "base",
+   "copie": 1,
+   "abilita": "Puoi scambiare tra loro le carte di altri due giocatori, senza guardarle.",
+   "consiglio": "Dillo subito: chi era Lupo ora potrebbe non esserlo più."
+  },
+  {
+   "id": "village_idiot",
+   "nome": "Scemo del Villaggio",
+   "squadra": "villaggio",
+   "set": "daybreak",
+   "copie": 1,
+   "abilita": "Puoi spostare tutte le carte degli altri giocatori di un posto a sinistra o a destra (non la tua né quella con lo scudo).",
+   "consiglio": "Confonde tutti: spiega bene in che verso hai girato."
+  },
+  {
+   "id": "aura_seer",
+   "nome": "Veggente dell'Aura",
+   "squadra": "villaggio",
+   "set": "bonus",
+   "copie": 1,
+   "abilita": "Scopri quali giocatori hanno guardato o spostato una carta stanotte.",
+   "consiglio": "Chi ha agito di notte di solito ha un ruolo: chi dice di non aver fatto nulla ma ha agito, mente."
+  },
+  {
+   "id": "drunk",
+   "nome": "Ubriacone",
+   "squadra": "villaggio",
+   "set": "base",
+   "copie": 1,
+   "abilita": "Scambi la tua carta con una al centro, senza guardarla: non sai più chi sei.",
+   "consiglio": "Potresti essere diventato un Lupo senza saperlo."
+  },
+  {
+   "id": "insomniac",
+   "nome": "Insonne",
+   "squadra": "villaggio",
+   "set": "base",
+   "copie": 1,
+   "abilita": "Alla fine della notte guardi la tua carta: sai se qualcuno te l'ha cambiata.",
+   "consiglio": "Se la tua carta è cambiata, qualcuno ti ha rubato o scambiato: dillo."
+  },
+  {
+   "id": "revealer",
+   "nome": "Rivelatore",
+   "squadra": "villaggio",
+   "set": "daybreak",
+   "copie": 1,
+   "abilita": "Puoi girare a faccia in su la carta di un altro giocatore: se è un Lupo o il Conciatore la rigiri, altrimenti resta scoperta per tutti.",
+   "consiglio": "Una carta scoperta è una certezza per tutto il villaggio."
+  },
+  {
+   "id": "curator",
+   "nome": "Curatore",
+   "squadra": "villaggio",
+   "set": "daybreak",
+   "copie": 1,
+   "abilita": "Puoi mettere un artefatto coperto sulla carta di un giocatore: solo lui lo guarderà, e può cambiargli ruolo o squadra.",
+   "consiglio": "Un artefatto può trasformare qualcuno in Lupo, Conciatore o altro."
+  },
+  {
+   "id": "bodyguard",
+   "nome": "Guardia del Corpo",
+   "squadra": "villaggio",
+   "set": "daybreak",
+   "copie": 1,
+   "abilita": "Il giocatore per cui voti non può morire. Se è il più votato, muore chi ha più voti dopo di lui.",
+   "consiglio": "Vota chi sei sicuro sia Buono per proteggerlo."
+  },
+  {
+   "id": "hunter",
+   "nome": "Cacciatore",
+   "squadra": "villaggio",
+   "set": "base",
+   "copie": 1,
+   "abilita": "Se muori, muore anche il giocatore per cui hai votato.",
+   "consiglio": "Vota il sospettato più probabile: se ti giustiziano, lo porti con te."
+  },
+  {
+   "id": "prince",
+   "nome": "Principe",
+   "squadra": "villaggio",
+   "set": "bonus",
+   "copie": 1,
+   "abilita": "Non puoi essere ucciso dai voti: se sei il più votato, muore chi ha più voti dopo di te.",
+   "consiglio": "Puoi farti avanti con coraggio: i voti su di te non ti uccidono."
+  },
+  {
+   "id": "cursed",
+   "nome": "Maledetto",
+   "squadra": "villaggio",
+   "set": "bonus",
+   "copie": 1,
+   "abilita": "Sei del villaggio, ma se un Lupo vota per te diventi un Lupo.",
+   "consiglio": "Attento a chi ti vota: un Lupo potrebbe trasformarti."
+  },
+  {
+   "id": "tanner",
+   "nome": "Conciatore",
+   "squadra": "conciatore",
+   "set": "base",
+   "copie": 1,
+   "abilita": "Odi il tuo lavoro: vinci solo se vieni ucciso. Se muori, i Lupi non vincono.",
+   "consiglio": "Comportati in modo sospetto, ma non troppo: devono votarti."
+  },
+  {
+   "id": "villager",
+   "nome": "Paesano",
+   "squadra": "villaggio",
+   "set": "base",
+   "copie": 3,
+   "abilita": "Non hai poteri. Ascolta, ragiona e vota bene.",
+   "consiglio": "Non avendo nulla da nascondere, puoi aiutare a far luce sulle contraddizioni."
+  }
+ ],
+ "notte": [
+  "sentinel",
+  "doppelganger",
+  "werewolf",
+  "alpha_wolf",
+  "mystic_wolf",
+  "minion",
+  "mason",
+  "seer",
+  "apprentice_seer",
+  "paranormal_investigator",
+  "robber",
+  "witch",
+  "troublemaker",
+  "village_idiot",
+  "aura_seer",
+  "drunk",
+  "insomniac",
+  "revealer",
+  "curator"
+ ],
+ "artefatti": [
+  {
+   "id": "claw",
+   "nome": "Artiglio del Lupo Mannaro",
+   "effetto": "Ora sei un Lupo Mannaro."
+  },
+  {
+   "id": "brand",
+   "nome": "Marchio del Paesano",
+   "effetto": "Ora sei un Paesano."
+  },
+  {
+   "id": "cudgel",
+   "nome": "Randello del Conciatore",
+   "effetto": "Ora sei un Conciatore: vinci se muori."
+  },
+  {
+   "id": "bow",
+   "nome": "Arco del Cacciatore",
+   "effetto": "Ora sei un Cacciatore."
+  },
+  {
+   "id": "cloak",
+   "nome": "Mantello del Principe",
+   "effetto": "Ora sei un Principe: i voti non ti uccidono."
+  },
+  {
+   "id": "sword",
+   "nome": "Spada della Guardia del Corpo",
+   "effetto": "Ora sei una Guardia del Corpo."
+  },
+  {
+   "id": "mask",
+   "nome": "Maschera del Silenzio",
+   "effetto": "Non puoi parlare per tutto il giorno (puoi solo gesticolare)."
+  },
+  {
+   "id": "shroud",
+   "nome": "Sudario della Vergogna",
+   "effetto": "Devi restare girato di spalle per tutto il giorno."
+  },
+  {
+   "id": "void",
+   "nome": "Vuoto del Nulla",
+   "effetto": "Non succede nulla."
+  }
+ ]
+}

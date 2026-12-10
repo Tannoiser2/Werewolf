@@ -1,0 +1,912 @@
+class_name Vista
+extends Control
+## Tutto quello che si vede sulla TV: sala d'attesa con QR code e il villaggio con le carte dei giocatori.
+## Lo sfondo è un villaggio disegnato che cambia colore con la fase (notte, alba, giorno, voto, fine);
+## sopra, le carte dei giocatori attorno al bordo, il racconto del Narratore e le carte del centro.
+
+const GIALLO := Color("f6c344")
+const GIALLO_SCURO := Color("8a6d2a")
+const ROSSO := Color("e0453a")
+const TEAL := Color("4fc3c7")
+const BIANCO := Color("fff6e6")
+const TENUE := Color("a8b3c7")
+const FONDO := Color(0.04, 0.06, 0.12, 0.88)
+const F_TITOLO := "LilitaOne"
+const F_TESTO := "Nunito"
+const F_NOME := "NunitoBlack"
+const RAPPORTO := 526.0 / 379.0
+
+const SEZIONI_AIUTO := [["tutorial", "TUTORIAL"], ["regole", "REGOLE"], ["ruoli", "RUOLI"], ["notte", "LA NOTTE"], ["artefatti", "ARTEFATTI"]]
+
+var main
+var _font := {}
+var _img := {}
+var _qr_testo := ""
+var _qr_tex: Texture2D = null
+var sfondo: Sfondo
+var strato: Control
+var lampo_rect: ColorRect
+var _aiuto_dati := {}
+
+func _ready() -> void:
+	sfondo = Sfondo.new()
+	add_child(sfondo)
+	sfondo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	strato = Control.new()
+	strato.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(strato)
+	strato.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	resized.connect(ridisegna)
+
+func fase_sfondo(f: String) -> void:
+	sfondo.vai(f)
+
+func font(n: String) -> Font:
+	if not _font.has(n):
+		_font[n] = load("res://assets/font/%s.ttf" % n)
+	return _font[n]
+
+func carta_img(a: String) -> Texture2D:
+	var k := "c_" + a
+	if not _img.has(k):
+		var p := "res://assets/carte/%s.webp" % a
+		_img[k] = load(p) if ResourceLoader.exists(p) else load("res://assets/carte/_retro.webp")
+	return _img[k]
+
+func artefatto_img(a: String) -> Texture2D:
+	var k := "a_" + a
+	if not _img.has(k):
+		var p := "res://assets/artefatti/%s.webp" % a
+		_img[k] = load(p) if ResourceLoader.exists(p) else load("res://assets/artefatti/_forziere.webp")
+	return _img[k]
+
+## carta con bordo arrotondato: a = immagine (ruolo, "_retro"), larghezza w
+func carta(a: String, w: float, bordo := Color(0, 0, 0, 0.0), spess := 0) -> PanelContainer:
+	var p := PanelContainer.new()
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color(0.02, 0.03, 0.06, 1)
+	st.border_color = bordo
+	st.set_border_width_all(spess)
+	st.set_corner_radius_all(int(w * 0.07))
+	st.shadow_color = Color(0, 0, 0, 0.6)
+	st.shadow_size = 8
+	st.content_margin_left = spess
+	st.content_margin_right = spess
+	st.content_margin_top = spess
+	st.content_margin_bottom = spess
+	p.add_theme_stylebox_override("panel", st)
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var t := figura(carta_img(a), w - spess * 2, (w - spess * 2) * RAPPORTO)
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	p.add_child(t)
+	p.clip_contents = true
+	return p
+
+## bianco e nero sfumato, per i morti
+var _mat_morto: ShaderMaterial = null
+func mat_morto() -> ShaderMaterial:
+	if _mat_morto == null:
+		var sh := Shader.new()
+		sh.code = """shader_type canvas_item;
+void fragment() {
+	vec4 c = texture(TEXTURE, UV) * COLOR;
+	float g = dot(c.rgb, vec3(0.3, 0.59, 0.11));
+	COLOR = vec4(vec3(g * 0.7 + 0.08), c.a * 0.85);
+}"""
+		_mat_morto = ShaderMaterial.new()
+		_mat_morto.shader = sh
+	return _mat_morto
+
+# ------------------------------------------------------------------ mattoni
+func testo(t: String, dim: int, col: Color, f: String, larg := 0.0, allinea := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
+	var l := Label.new()
+	l.text = t
+	l.add_theme_font_override("font", font(f))
+	l.add_theme_font_size_override("font_size", dim)
+	l.add_theme_color_override("font_color", col)
+	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.75))
+	l.add_theme_constant_override("shadow_offset_x", 2)
+	l.add_theme_constant_override("shadow_offset_y", 2)
+	l.horizontal_alignment = allinea
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if larg > 0.0:
+		# testo su più righe solo dentro una larghezza minima garantita (mai lettere in colonna)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size.x = larg
+	return l
+
+func stile(col: Color, bordo: Color, spess := 2, raggio := 14) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = col
+	s.border_color = bordo
+	s.set_border_width_all(spess)
+	s.set_corner_radius_all(raggio)
+	s.content_margin_left = 20
+	s.content_margin_right = 20
+	s.content_margin_top = 14
+	s.content_margin_bottom = 14
+	s.shadow_color = Color(0, 0, 0, 0.45)
+	s.shadow_size = 8
+	return s
+
+func pannello(col := FONDO, bordo := GIALLO_SCURO, spess := 2) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", stile(col, bordo, spess))
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return p
+
+func bottone(t: String, dim: int, azione: Callable, acceso := true, larg := 0.0, colore := Color(0.62, 0.16, 0.12)) -> Button:
+	var b := Button.new()
+	b.text = t
+	b.add_theme_font_override("font", font(F_TITOLO))
+	b.add_theme_font_size_override("font_size", dim)
+	b.add_theme_color_override("font_color", BIANCO)
+	b.add_theme_color_override("font_hover_color", Color.WHITE)
+	b.add_theme_color_override("font_pressed_color", Color.WHITE)
+	b.add_theme_color_override("font_disabled_color", TENUE.darkened(0.4))
+	b.add_theme_stylebox_override("normal", stile(colore, GIALLO, 3, 14))
+	b.add_theme_stylebox_override("hover", stile(colore.lightened(0.15), Color.WHITE, 3, 14))
+	b.add_theme_stylebox_override("pressed", stile(colore.lightened(0.25), Color.WHITE, 3, 14))
+	b.add_theme_stylebox_override("disabled", stile(Color(0.1, 0.1, 0.14, 0.85), TENUE.darkened(0.5), 2, 14))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.disabled = not acceso
+	b.custom_minimum_size = Vector2(larg if larg > 0.0 else dim * 5.0, dim * 2.0)
+	b.pressed.connect(azione)
+	return b
+
+func figura(tex: Texture2D, w: float, h: float) -> TextureRect:
+	var t := TextureRect.new()
+	t.texture = tex
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.custom_minimum_size = Vector2(w, h)
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return t
+
+func scatola(verticale: bool, spazio := 12) -> BoxContainer:
+	var b: BoxContainer = VBoxContainer.new() if verticale else HBoxContainer.new()
+	b.add_theme_constant_override("separation", spazio)
+	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return b
+
+func metti(c: Control, pos: Vector2, dim := Vector2.ZERO) -> Control:
+	strato.add_child(c)
+	c.position = pos
+	if dim != Vector2.ZERO:
+		c.size = dim
+	return c
+
+func ridisegna() -> void:
+	if strato == null:
+		return
+	for c in strato.get_children():
+		strato.remove_child(c)
+		c.queue_free()
+	if not main.aiuto.is_empty():
+		_aiuto()
+	elif main.schermo == "sala":
+		_sala()
+	else:
+		_tavolo()
+
+# ------------------------------------------------------------------ QR
+func _qr() -> Texture2D:
+	var url: String = main.rete.url
+	if url == "":
+		return null
+	if url == _qr_testo and _qr_tex != null:
+		return _qr_tex
+	var s: String = main.rete.qr(url)
+	var n := int(round(sqrt(float(s.length()))))
+	if n < 10:
+		return null
+	var q := 4
+	var im := Image.create(n + q * 2, n + q * 2, false, Image.FORMAT_RGB8)
+	im.fill(BIANCO)
+	for y in n:
+		for x in n:
+			if s[y * n + x] == "1":
+				im.set_pixel(x + q, y + q, Color("101425"))
+	im.resize((n + q * 2) * 8, (n + q * 2) * 8, Image.INTERPOLATE_NEAREST)
+	_qr_testo = url
+	_qr_tex = ImageTexture.create_from_image(im)
+	return _qr_tex
+
+# ------------------------------------------------------------------ sala d'attesa
+func _sala() -> void:
+	var W := size.x
+	var H := size.y
+	sfondo.vai("sala")
+	var tit := scatola(true, 0)
+	tit.add_child(testo("LUPI MANNARI PER UNA NOTTE", 66, GIALLO, F_TITOLO, 0, HORIZONTAL_ALIGNMENT_CENTER))
+	tit.add_child(testo("One Night Ultimate Werewolf + Daybreak: una notte, un giorno, un voto.", 26, BIANCO, F_TESTO, 0, HORIZONTAL_ALIGNMENT_CENTER))
+	metti(tit, Vector2(0, 14), Vector2(W, 120))
+	var alto := 146.0
+	var basso := H * 0.565
+	# ---------------- QR
+	var pq := pannello()
+	var cq := scatola(true, 8)
+	cq.add_child(testo("Entra dal telefono", 32, GIALLO, F_TITOLO, 0, HORIZONTAL_ALIGNMENT_CENTER))
+	var lato := minf(300.0, basso - alto - 170.0)
+	var qr := _qr()
+	if qr != null:
+		cq.add_child(figura(qr, lato, lato))
+	else:
+		cq.add_child(testo(main.errore if main.errore != "" else "Collegamento in corso...", 24, TENUE, F_TESTO, lato, HORIZONTAL_ALIGNMENT_CENTER))
+	cq.add_child(testo("Codice: " + (main.rete.codice if main.rete.codice != "" else "...."), 40, BIANCO, F_TITOLO, 0, HORIZONTAL_ALIGNMENT_CENTER))
+	pq.add_child(cq)
+	metti(pq, Vector2(40, alto), Vector2(lato + 60, 0))
+	# ---------------- giocatori
+	var x0 := lato + 130.0
+	var wg := W - x0 - 600.0
+	var pg := pannello()
+	var cg := scatola(true, 10)
+	var gl: Array = main.giocatori_sala()
+	cg.add_child(testo("Giocatori: %d   (da 3 a 10)" % gl.size(), 34, GIALLO, F_TITOLO, 0, HORIZONTAL_ALIGNMENT_CENTER))
+	var griglia := GridContainer.new()
+	griglia.columns = 2 if wg < 620 else 3
+	griglia.add_theme_constant_override("h_separation", 14)
+	griglia.add_theme_constant_override("v_separation", 8)
+	for g in gl:
+		var r := scatola(false, 8)
+		var fs: Texture2D = null if g["bot"] else main.foto_posto(int(g["slot"]))
+		r.add_child(_tondo(fs, str(g["nome"]), 46))
+		var pt := int(main.punti.get(g["nome"], 0))
+		r.add_child(testo(str(g["nome"]) + (" (%d)" % pt if pt > 0 else ""), 24, TENUE if g["bot"] else BIANCO, F_NOME, 0))
+		r.custom_minimum_size.x = (wg - 60) / griglia.columns - 14
+		griglia.add_child(r)
+	cg.add_child(griglia)
+	if gl.size() > main.posti.size():
+		cg.add_child(testo("In grigio i giocatori finti. Tra parentesi le partite vinte stasera.", 19, TENUE, F_TESTO, 0, HORIZONTAL_ALIGNMENT_CENTER))
+	elif gl.size() < 3:
+		cg.add_child(testo("Servono almeno 3 giocatori: aggiungi giocatori finti se siete in pochi.", 21, TENUE, F_TESTO, wg - 60, HORIZONTAL_ALIGNMENT_CENTER))
+	pg.add_child(cg)
+	metti(pg, Vector2(x0, alto), Vector2(wg, 0))
+	# ---------------- opzioni
+	var po := pannello()
+	var co := scatola(true, 7)
+	var o: Dictionary = main.opz
+	co.add_child(testo("Mazzo", 28, GIALLO, F_TITOLO, 0, HORIZONTAL_ALIGNMENT_CENTER))
+	var rm := GridContainer.new()
+	rm.columns = 2
+	rm.add_theme_constant_override("h_separation", 8)
+	rm.add_theme_constant_override("v_separation", 8)
+	for t in ["classico", "daybreak", "misto", "scelto"]:
+		var tt: String = t
+		var b := bottone(Dati.NOMI_MAZZI[t].to_upper(), 17, func(): main.cambia_mazzo(tt), true, 248,
+			Color(0.75, 0.5, 0.08) if o["mazzo"] == t else Color(0.16, 0.2, 0.32))
+		rm.add_child(b)
+	co.add_child(rm)
+	co.add_child(_riga_piu_meno("Giocatori finti: %d" % int(o["finti"]), func(): main.cambia_finti(-1), func(): main.cambia_finti(1)))
+	co.add_child(_riga_piu_meno("Discussione: %d minuti" % int(o["durata"]), func(): main.cambia_durata(-1), func(): main.cambia_durata(1)))
+	co.add_child(bottone("VOCE DEL NARRATORE: " + ("SÌ" if o["voce"] else "NO"), 17, func(): _voce_locale(), true, 504, Color(0.16, 0.2, 0.32)))
+	co.add_child(bottone("INIZIA LA PARTITA", 26, main.inizia, main.puo_iniziare(), 504, Color(0.15, 0.5, 0.25)))
+	co.add_child(bottone("TUTORIAL, REGOLE E RUOLI", 17, func(): main.apri_aiuto("tutorial", 0), true, 504, Color(0.16, 0.2, 0.32)))
+	po.add_child(co)
+	metti(po, Vector2(W - 580, alto), Vector2(544, 0))
+	# ---------------- carte del mazzo: si toccano per sceglierle
+	var n := maxi(gl.size(), 3)
+	var scelte: Array = main.mazzo_attuale()
+	var serve := n + 3
+	var y := basso + 10.0
+	var info := ""
+	if o["mazzo"] == "misto":
+		info = "Mazzo misto: %d carte a sorpresa (almeno due Lupi). Tocca una carta per scegliere tu il mazzo." % serve
+	else:
+		info = "Carte in gioco: %d su %d (una per giocatore e 3 al centro)%s. Tocca una carta per aggiungerla o toglierla." % [scelte.size(), serve, ", più il Lupo in più del Lupo Alfa" if "alpha_wolf" in scelte else ""]
+	var col_info := BIANCO if (o["mazzo"] == "misto" or scelte.size() == serve) else ROSSO.lightened(0.3)
+	metti(testo(info, 23, col_info, F_TESTO, W - 80, HORIZONTAL_ALIGNMENT_CENTER), Vector2(40, y), Vector2(W - 80, 34))
+	var ruoli := Dati.ruoli()
+	var per_riga := 13
+	var cw := minf((W - 80) / per_riga - 10, (H - y - 70) / 2.0 / RAPPORTO - 8)
+	for k in ruoli.size():
+		var r: Dictionary = ruoli[k]
+		var id: String = r["id"]
+		var cnt: int = scelte.count(id)
+		var xx := 40 + (k % per_riga) * (W - 80) / per_riga + ((W - 80) / per_riga - cw) * 0.5
+		var yy := y + 44 + (k / per_riga) * (cw * RAPPORTO + 12)
+		var b := Button.new()
+		b.flat = true
+		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		var c := carta(id, cw, GIALLO if cnt > 0 else Color(0, 0, 0, 0), 4 if cnt > 0 else 0)
+		if cnt == 0:
+			c.modulate = Color(0.45, 0.45, 0.5)
+		b.add_child(c)
+		var idd := id
+		b.pressed.connect(func(): main.tocca_ruolo(idd))
+		metti(b, Vector2(xx, yy), Vector2(cw, cw * RAPPORTO))
+		c.size = Vector2(cw, cw * RAPPORTO)
+		if cnt > 1:
+			var bad := _bollino("x%d" % cnt, 30)
+			metti(bad, Vector2(xx + cw - 40, yy - 8))
+
+func _voce_locale() -> void:
+	main.opz["voce"] = not main.opz["voce"]
+	main._pubblica_sala()
+
+func _bollino(t: String, dim: int) -> PanelContainer:
+	var p := PanelContainer.new()
+	var s := stile(ROSSO, BIANCO, 2, 20)
+	s.content_margin_left = 8
+	s.content_margin_right = 8
+	s.content_margin_top = 0
+	s.content_margin_bottom = 0
+	p.add_theme_stylebox_override("panel", s)
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(testo(t, dim, BIANCO, F_TITOLO))
+	return p
+
+func _riga_piu_meno(t: String, meno: Callable, piu: Callable) -> HBoxContainer:
+	var r := scatola(false, 10)
+	r.add_child(bottone("-", 20, meno, true, 64, Color(0.16, 0.2, 0.32)))
+	var l := testo(t, 22, BIANCO, F_TESTO, 0, HORIZONTAL_ALIGNMENT_CENTER)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.custom_minimum_size.x = 340
+	r.add_child(l)
+	r.add_child(bottone("+", 20, piu, true, 64, Color(0.16, 0.2, 0.32)))
+	return r
+
+## selfie (o iniziale) in un cerchio
+func _tondo(tex: Texture2D, nome: String, d: float, morto := false) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(d, d)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pan := Panel.new()
+	var sc := StyleBoxFlat.new()
+	sc.bg_color = Color(0.12, 0.16, 0.28)
+	sc.border_color = GIALLO if not morto else Color(0.45, 0.45, 0.5)
+	sc.set_border_width_all(3)
+	sc.set_corner_radius_all(int(d * 0.5 + 4))
+	sc.shadow_color = Color(0, 0, 0, 0.7)
+	sc.shadow_size = 6
+	pan.add_theme_stylebox_override("panel", sc)
+	pan.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.add_child(pan)
+	pan.position = Vector2(-3, -3)
+	pan.size = Vector2(d + 6, d + 6)
+	if tex != null:
+		var f := figura(tex, d, d)
+		f.size = Vector2(d, d)
+		if morto:
+			f.material = mat_morto()
+		c.add_child(f)
+	else:
+		var ini := testo(nome.substr(0, 1).to_upper(), int(d * 0.55), BIANCO, F_TITOLO, 0, HORIZONTAL_ALIGNMENT_CENTER)
+		ini.size = Vector2(d, d)
+		c.add_child(ini)
+	return c
+
+# ------------------------------------------------------------------ il villaggio
+func _tavolo() -> void:
+	var m: Motore = main.motore
+	if m == null:
+		return
+	var S: Dictionary = m.S
+	var W := size.x
+	var H := size.y
+	var fine: bool = S["fase"] == "fine"
+	var n: int = S["n"]
+	var destra := clampf(W * 0.24, 400.0, 470.0)
+	# giocatori attorno al bordo, in senso orario: riga in alto, colonna a destra, riga in basso, colonna a sinistra
+	var lati := 0 if n <= 4 else (1 if n <= 8 else 2)
+	var sopra := int(ceil((n - 2 * lati) / 2.0))
+	var sotto := n - 2 * lati - sopra
+	var area := Rect2(16, 16, W - destra - 26, H - 26)
+	var pw := 170.0
+	pw = minf(pw, (area.size.x / maxi(sopra, 1) - 16.0) / (2.35 + 0.25))
+	pw = minf(pw, (area.size.y - (lati + 1) * 10.0) / ((lati + 2) * (RAPPORTO + 0.25)))
+	var ph := pw * RAPPORTO
+	var tw := pw * 2.35
+	var r := pw * 0.25
+	var dentro := Rect2(area.position + Vector2(r, 0), area.size - Vector2(r, r))
+	var pos := []
+	for k in sopra:
+		pos.append(Vector2(dentro.position.x + (k + 0.5) * dentro.size.x / sopra - tw * 0.5, dentro.position.y))
+	var ylibero := dentro.size.y - 2.0 * ph - r
+	var ycol := dentro.position.y + ph + r
+	for k in lati:
+		pos.append(Vector2(dentro.end.x - tw, ycol + (k + 0.5) * ylibero / lati - ph * 0.5))
+	for k in sotto:
+		pos.append(Vector2(dentro.position.x + (sotto - k - 0.5) * dentro.size.x / sotto - tw * 0.5, dentro.end.y - ph))
+	for k in lati:
+		pos.append(Vector2(dentro.position.x, ycol + (lati - k - 0.5) * ylibero / lati - ph * 0.5))
+	for i in n:
+		pos[i].x = clampf(pos[i].x, dentro.position.x, dentro.end.x - tw)
+		_posto(m, i, pos[i], pw, fine)
+	# centro: racconto, carte del centro, comandi del giorno
+	var cx := dentro.position.x + dentro.size.x * 0.5
+	var cy := dentro.position.y + dentro.size.y * 0.5
+	var wc := minf(dentro.size.x - (2.0 * tw + 2.0 * r + 40.0 if lati > 0 else 80.0), 760.0)
+	var hc := dentro.size.y - 2.0 * ph - 2.0 * r - 30.0
+	_centro(m, Vector2(cx, cy), maxf(wc, 360.0), maxf(hc, 260.0))
+	_colonna(m, W - destra + 4, 16, destra - 20, H - 32)
+	if not main.annuncio.is_empty():
+		_annuncio(m, Vector2(cx, cy))
+
+func _posto(m: Motore, i: int, pos: Vector2, pw: float, fine: bool) -> void:
+	var S: Dictionary = m.S
+	var g: Dictionary = S["g"][i]
+	var ph := pw * RAPPORTO
+	var tw := pw * 2.35
+	var morto: bool = fine and i in S["morti"]
+	var c := Control.new()
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	metti(c, pos, Vector2(tw, ph))
+	# cornice: chi vince a fine partita, chi sta ancora scegliendo di notte non si mostra (sarebbe un indizio)
+	var col_c := Color(0, 0, 0, 0)
+	if fine:
+		col_c = GIALLO if i in S["esito"].get("vincitori", []) else Color(0.35, 0.35, 0.4)
+	# la carta: coperta, scoperta dal Rivelatore, o a fine partita quella finale
+	var a := "_retro"
+	if fine or i in S["scoperte"]:
+		a = m.carta(i)["a"]
+	var cr := carta(a, pw, col_c if fine else (TEAL if i in S["scoperte"] else Color(0, 0, 0, 0)), 4 if (fine or i in S["scoperte"]) else 0)
+	cr.size = Vector2(pw, ph)
+	if morto:
+		cr.get_child(0).material = mat_morto()
+	c.add_child(cr)
+	if i in S["scudi"]:
+		var sc := figura(load("res://assets/carte/_scudo.webp"), pw * 0.42, pw * 0.42)
+		sc.size = Vector2(pw * 0.42, pw * 0.42)
+		sc.position = Vector2(pw * 0.55, ph - pw * 0.47)
+		c.add_child(sc)
+	if S["artefatti"].has(str(i)):
+		var at := figura(artefatto_img(str(S["artefatti"][str(i)]) if fine else "_forziere"), pw * 0.4, pw * 0.4)
+		at.size = Vector2(pw * 0.4, pw * 0.4)
+		at.position = Vector2(pw * 0.56, ph * 0.36)
+		c.add_child(at)
+	if fine and morto:
+		var mm := _bollino("MORTO", int(pw * 0.17))
+		c.add_child(mm)
+		mm.position = Vector2(pw * 0.12, ph * 0.42)
+	# riquadro accanto: nome, ciò che ha dichiarato
+	var pq := PanelContainer.new()
+	var sq := stile(Color(0.04, 0.06, 0.12, 0.9), GIALLO_SCURO if not morto else Color(0.3, 0.3, 0.35), 2, 12)
+	sq.content_margin_left = 8
+	sq.content_margin_right = 8
+	sq.content_margin_top = 6
+	sq.content_margin_bottom = 6
+	pq.add_theme_stylebox_override("panel", sq)
+	pq.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pq.clip_contents = true
+	var lw := tw - pw - 8.0 - 16.0
+	var vb := scatola(true, 2)
+	var fn := int(clampf(pw * 0.17, 18, 28))
+	vb.add_child(testo(str(g["n"]), fn, BIANCO if not morto else TENUE, F_NOME, lw))
+	var fs := int(clampf(pw * 0.115, 14, 20))
+	if fine:
+		var col := GIALLO if i in S["esito"]["vincitori"] else TENUE
+		vb.add_child(testo(("HA VINTO" if i in S["esito"]["vincitori"] else "ha perso"), int(clampf(pw * 0.14, 16, 24)), col, F_TITOLO, lw))
+		var iniz: String = Dati.nome(g["iniz"]["r"])
+		var fin := Dati.nome(m.ruolo_finale(i))
+		vb.add_child(testo(("Era %s" % fin) if iniz == fin else ("Era %s, ora %s" % [iniz, fin]), fs, BIANCO, F_TESTO, lw))
+		var conta := m.conta_voti()
+		var voto := int(S["voti"].get(str(i), -1))
+		vb.add_child(testo("Voti presi: %d%s" % [int(conta.get(i, 0)), (" - ha votato %s" % m.nome(voto)) if voto >= 0 else ""], fs, TENUE, F_TESTO, lw))
+	elif S["dich"].has(str(i)):
+		var d: Dictionary = S["dich"][str(i)]
+		if str(d.get("r", "")) != "":
+			vb.add_child(testo("Dice: " + Dati.nome(str(d["r"])), int(clampf(pw * 0.14, 16, 24)), GIALLO, F_TITOLO, lw))
+		var righe := []
+		for x in d.get("info", []):
+			righe.append(m.frase_info(x).replace("«", "").replace("»", ""))
+		if righe.size() > 0:
+			var l := testo("\n".join(righe), fs, BIANCO, F_TESTO, lw)
+			l.max_lines_visible = int((ph - 70) / (fs * 1.35))
+			l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			vb.add_child(l)
+	else:
+		vb.add_child(testo("Non ha ancora detto chi è", fs, TENUE, F_TESTO, lw))
+	if S["fase"] == "voto":
+		var ha := not m.domande.has(i)
+		vb.add_child(testo("Ha votato" if ha else "Sta votando...", int(clampf(pw * 0.13, 16, 22)), Color("7fe08a") if ha else GIALLO, F_TITOLO, lw))
+	pq.add_child(vb)
+	c.add_child(pq)
+	pq.position = Vector2(pw + 8, 0)
+	pq.size = Vector2(tw - pw - 8, ph)
+	# selfie (o iniziale) in un cerchio centrato sull'angolo in basso a sinistra della carta (in alto c'è il nome)
+	var rr := pw * 0.25
+	var t := _tondo(main.foto_di(i), str(g["n"]), rr * 2.0, morto)
+	t.position = Vector2(-rr, ph - rr)
+	c.add_child(t)
+
+func _centro(m: Motore, centro: Vector2, w: float, h: float) -> void:
+	var S: Dictionary = m.S
+	var nar: Dictionary = main.narrazione
+	var f: String = S["fase"]
+	var p := pannello(Color(0.04, 0.06, 0.12, 0.86), GIALLO_SCURO, 2)
+	var c := scatola(true, 10)
+	c.alignment = BoxContainer.ALIGNMENT_CENTER
+	var tit := str(nar.get("titolo", ""))
+	if f == "notte" and str(S["passo"]) != "":
+		# il ruolo chiamato: la sua carta (tutti i ruoli del mazzo vengono chiamati, anche se sono al centro)
+		var r := scatola(false, 18)
+		r.alignment = BoxContainer.ALIGNMENT_CENTER
+		var cw := minf(150.0, h * 0.42)
+		r.add_child(carta(str(S["passo"]), cw, GIALLO, 3))
+		var v := scatola(true, 6)
+		v.add_child(testo(Dati.nome(str(S["passo"])), 40, GIALLO, F_TITOLO, w - cw - 90))
+		v.add_child(testo(str(nar.get("testo", "")), 25, BIANCO, F_TESTO, w - cw - 90))
+		r.add_child(v)
+		c.add_child(r)
+	else:
+		if tit != "":
+			c.add_child(testo(tit, 44 if w > 560 else 36, GIALLO, F_TITOLO, w - 40, HORIZONTAL_ALIGNMENT_CENTER))
+		c.add_child(testo(str(nar.get("testo", "")), 27 if w > 560 else 23, BIANCO, F_TESTO, w - 40, HORIZONTAL_ALIGNMENT_CENTER))
+	# le carte del centro
+	var nc := 4 if S["alfa"] else 3
+	var rc := scatola(false, 12)
+	rc.alignment = BoxContainer.ALIGNMENT_CENTER
+	var ccw := minf(110.0, (w - 80) / nc - 12)
+	if f == "notte" or f == "giorno" or f == "voto" or f == "fine":
+		ccw = minf(ccw, h * 0.3)
+		for k in nc:
+			var v := scatola(true, 2)
+			var a := "_retro"
+			if f == "fine":
+				a = m.carta(m.centro(k))["a"]
+			v.add_child(carta(a, ccw, GIALLO_SCURO, 2))
+			v.add_child(testo("Lupo dell'Alfa" if k == 3 else "Centro %d" % (k + 1), 16, TENUE, F_TESTO, ccw, HORIZONTAL_ALIGNMENT_CENTER))
+			rc.add_child(v)
+		c.add_child(rc)
+	if f == "giorno":
+		var t := int(maxf(main.tempo, 0.0))
+		c.add_child(testo(("Si vota tra %d:%02d" % [t / 60, t % 60]) + ("  (in pausa)" if main.pausa else ""), 34, GIALLO, F_TITOLO, w - 40, HORIZONTAL_ALIGNMENT_CENTER))
+		var rb := scatola(false, 10)
+		rb.alignment = BoxContainer.ALIGNMENT_CENTER
+		rb.add_child(bottone("VOTIAMO ORA", 22, func(): main.comando_tavolo("voto"), true, 220, Color(0.62, 0.16, 0.12)))
+		rb.add_child(bottone("+1 MINUTO", 22, func(): main.comando_tavolo("piu"), true, 170, Color(0.16, 0.2, 0.32)))
+		rb.add_child(bottone("RIPRENDI" if main.pausa else "PAUSA", 22, func(): main.comando_tavolo("pausa"), true, 170, Color(0.16, 0.2, 0.32)))
+		c.add_child(rb)
+	elif f == "voto":
+		c.add_child(testo("Mancano %d voti" % m.domande.size(), 32, GIALLO, F_TITOLO, w - 40, HORIZONTAL_ALIGNMENT_CENTER))
+	elif f == "rivela":
+		c.add_child(testo("Devono ancora guardare: %d" % m.domande.size(), 30, GIALLO, F_TITOLO, w - 40, HORIZONTAL_ALIGNMENT_CENTER))
+	elif f == "fine":
+		var rb := scatola(false, 12)
+		rb.alignment = BoxContainer.ALIGNMENT_CENTER
+		rb.add_child(bottone("NUOVA PARTITA", 26, main.nuova_partita, true, 300, Color(0.15, 0.5, 0.25)))
+		c.add_child(rb)
+	p.add_child(c)
+	p.custom_minimum_size = Vector2(w, 0)
+	metti(p, Vector2(centro.x - w * 0.5, centro.y - 150), Vector2(w, 0))
+	p.resized.connect(func(): p.position.y = centro.y - p.size.y * 0.5)
+
+func _colonna(m: Motore, x: float, y: float, w: float, h: float) -> void:
+	var S: Dictionary = m.S
+	var col := scatola(true, 12)
+	var fine: bool = S["fase"] == "fine"
+	# carte in gioco (sono pubbliche: tutti sanno quali ruoli ci sono, non chi li ha)
+	if not fine:
+		var pc := pannello()
+		var cc := scatola(true, 8)
+		cc.add_child(testo("Ruoli in gioco", 28, GIALLO, F_TITOLO, w - 40, HORIZONTAL_ALIGNMENT_CENTER))
+		var gr := GridContainer.new()
+		var mz: Array = S["mazzo"].duplicate()
+		mz.sort_custom(func(a, b): return Dati.notte().find(a) < Dati.notte().find(b))
+		gr.columns = 7 if mz.size() > 10 else 6
+		gr.add_theme_constant_override("h_separation", 5)
+		gr.add_theme_constant_override("v_separation", 5)
+		var cw := (w - 40 - 5 * (gr.columns - 1)) / gr.columns
+		for r in mz:
+			gr.add_child(carta(r, cw))
+		cc.add_child(gr)
+		cc.add_child(testo("Tocca AIUTO per leggere cosa fa ogni ruolo.", 17, TENUE, F_TESTO, w - 40, HORIZONTAL_ALIGNMENT_CENTER))
+		pc.add_child(cc)
+		col.add_child(pc)
+	# diario (a fine partita: cosa è successo stanotte)
+	var pd := pannello()
+	var cd := scatola(true, 4)
+	var righe: Array = S["storia"] if fine else S["log"]
+	cd.add_child(testo("Cosa è successo stanotte" if fine else "Diario", 28, GIALLO, F_TITOLO, w - 40, HORIZONTAL_ALIGNMENT_CENTER))
+	var quante := 18 if fine else 9
+	var dim := 19 if fine else 20
+	for t in righe.slice(-quante):
+		cd.add_child(testo(str(t), dim, BIANCO, F_TESTO, w - 40))
+	pd.add_child(cd)
+	pd.clip_contents = true
+	col.add_child(pd)
+	var sp := Control.new()
+	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col.add_child(sp)
+	var rb := scatola(false, 10)
+	rb.add_child(bottone("AIUTO", 22, func(): main.apri_aiuto("ruoli", 0), true, (w - 10) * 0.5, Color(0.16, 0.2, 0.32)))
+	rb.add_child(bottone("VOCE: " + ("SÌ" if main.opz["voce"] else "NO"), 22, func():
+		main.opz["voce"] = not main.opz["voce"]
+		if not main.opz["voce"]:
+			main.rete.parla("", false)
+		ridisegna(), true, (w - 10) * 0.5, Color(0.16, 0.2, 0.32)))
+	col.add_child(rb)
+	metti(col, Vector2(x, y), Vector2(w, h))
+
+## una dichiarazione appena fatta, in grande
+func _annuncio(m: Motore, centro: Vector2) -> void:
+	var a: Dictionary = main.annuncio
+	var p: int = a["p"]
+	var d: Dictionary = a["d"]
+	var pan := pannello(Color(0.04, 0.06, 0.12, 0.96), GIALLO, 3)
+	var r := scatola(false, 24)
+	var r_id := str(d.get("r", ""))
+	if r_id != "":
+		r.add_child(carta(r_id, 230, GIALLO, 3))
+	else:
+		r.add_child(_tondo(main.foto_di(p), m.nome(p), 160))
+	var v := scatola(true, 10)
+	var w := 520.0
+	v.add_child(testo("%s dice:" % m.nome(p), 34, TENUE, F_TITOLO, w))
+	for t in m.frasi(p, d):
+		v.add_child(testo(t, 32 if r_id != "" else 30, BIANCO, F_TESTO, w))
+	if r_id != "":
+		v.add_child(testo(Dati.abilita(r_id), 22, Color("cfd8e8"), F_TESTO, w))
+	r.add_child(v)
+	pan.add_child(r)
+	var lx := clampf(centro.x - 420, 16, size.x - 856)
+	metti(pan, Vector2(lx, centro.y - 220), Vector2(840, 0))
+
+# ------------------------------------------------------------------ aiuto sulla TV
+func aiuto_dati() -> Dictionary:
+	if _aiuto_dati.is_empty():
+		var f := FileAccess.open("res://data/aiuto.json", FileAccess.READ)
+		_aiuto_dati = JSON.parse_string(f.get_as_text())
+	return _aiuto_dati
+
+func _aiuto() -> void:
+	var A: Dictionary = main.aiuto
+	var D := aiuto_dati()
+	var W := size.x
+	var H := size.y
+	var fondo := ColorRect.new()
+	fondo.color = Color(0.02, 0.03, 0.07, 0.8)
+	metti(fondo, Vector2.ZERO, Vector2(W, H))
+	var r := scatola(false, 10)
+	for s in SEZIONI_AIUTO:
+		var sez: String = s[0]
+		var b := bottone(s[1], 22, func(): main.apri_aiuto(sez, 0), true, 0, Color(0.75, 0.5, 0.08) if A["sez"] == sez else Color(0.16, 0.2, 0.32))
+		b.custom_minimum_size = Vector2(0, 54)
+		r.add_child(b)
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	r.add_child(sp)
+	r.add_child(bottone("CHIUDI", 22, func(): main.chiudi_aiuto(), true, 170))
+	metti(r, Vector2(30, 20), Vector2(W - 60, 56))
+	var area := Rect2(30, 100, W - 60, H - 200)
+	var pagine := 1
+	match str(A["sez"]):
+		"tutorial":
+			var l: Array = D["tutorial"]
+			pagine = l.size()
+			var p: Dictionary = l[clampi(int(A["pag"]), 0, pagine - 1)]
+			_pagina(area, str(p["carta"]), str(p["titolo"]), str(p["testo"]), "Passo %d di %d" % [int(A["pag"]) + 1, pagine])
+		"regole":
+			var l: Array = D["regole"]
+			var per := 3
+			pagine = int(ceil(l.size() / float(per)))
+			var k := clampi(int(A["pag"]), 0, pagine - 1)
+			var col := scatola(false, 20)
+			for j in per:
+				if k * per + j >= l.size():
+					break
+				var sez: Dictionary = l[k * per + j]
+				var p := pannello()
+				var v := scatola(true, 10)
+				var w := (area.size.x - 40) / per - 40
+				v.add_child(testo(str(sez["titolo"]), 40, GIALLO, F_TITOLO, w, HORIZONTAL_ALIGNMENT_CENTER))
+				for punto in sez["punti"]:
+					v.add_child(testo("- " + str(punto), 27, BIANCO, F_TESTO, w))
+				p.add_child(v)
+				p.custom_minimum_size = Vector2(w + 40, area.size.y - 20)
+				col.add_child(p)
+			metti(col, area.position)
+		"ruoli":
+			_aiuto_ruoli(area, A)
+		"notte":
+			_aiuto_notte(area)
+		"artefatti":
+			var g := GridContainer.new()
+			g.columns = 3
+			g.add_theme_constant_override("h_separation", 20)
+			g.add_theme_constant_override("v_separation", 16)
+			var cella := (area.size.x - 40) / 3.0
+			for a in Dati.artefatti():
+				var rr := scatola(false, 14)
+				rr.add_child(figura(artefatto_img(a["id"]), 120, 120))
+				var v := scatola(true, 4)
+				var w := cella - 120 - 14 - 44
+				v.add_child(testo(a["nome"], 26, GIALLO, F_TITOLO, w))
+				v.add_child(testo(a["effetto"], 21, BIANCO, F_TESTO, w))
+				rr.add_child(v)
+				var pp := pannello()
+				pp.add_child(rr)
+				pp.custom_minimum_size = Vector2(cella, 0)
+				g.add_child(pp)
+			var vv := scatola(true, 14)
+			vv.add_child(testo("Il Curatore mette di notte un artefatto coperto sulla carta di un giocatore. All'alba solo lui lo guarda (sul telefono) e deve rispettarlo. Sulla TV si vede solo il forziere; a fine partita l'artefatto si scopre.", 23, BIANCO, F_TESTO, area.size.x))
+			vv.add_child(g)
+			metti(vv, area.position, Vector2(area.size.x, 0))
+	main.aiuto["pagine"] = pagine
+	if pagine > 1:
+		var nav := scatola(false, 20)
+		nav.alignment = BoxContainer.ALIGNMENT_CENTER
+		nav.add_child(bottone("INDIETRO", 24, func(): main.apri_aiuto(str(A["sez"]), int(A["pag"]) - 1), int(A["pag"]) > 0, 220))
+		nav.add_child(testo("%d / %d" % [int(A["pag"]) + 1, pagine], 28, BIANCO, F_TITOLO, 120, HORIZONTAL_ALIGNMENT_CENTER))
+		nav.add_child(bottone("AVANTI", 24, func(): main.apri_aiuto(str(A["sez"]), int(A["pag"]) + 1), int(A["pag"]) < pagine - 1, 220))
+		metti(nav, Vector2(0, H - 86), Vector2(W, 64))
+
+func _pagina(area: Rect2, img: String, titolo: String, corpo: String, nota: String) -> void:
+	var r := scatola(false, 40)
+	r.alignment = BoxContainer.ALIGNMENT_CENTER
+	var ch := minf(area.size.y, 620.0)
+	var cw := ch / RAPPORTO
+	r.add_child(carta(img, cw, GIALLO, 4))
+	var p := pannello()
+	var v := scatola(true, 14)
+	var tw := minf(area.size.x - cw - 120, 1000.0)
+	if nota != "":
+		v.add_child(testo(nota, 22, TENUE, F_TITOLO, tw))
+	v.add_child(testo(titolo, 44, GIALLO, F_TITOLO, tw))
+	v.add_child(testo(corpo, 27 if corpo.length() < 560 else 24, BIANCO, F_TESTO, tw))
+	p.add_child(v)
+	p.custom_minimum_size = Vector2(tw + 40, ch)
+	r.add_child(p)
+	metti(r, area.position, Vector2(area.size.x, ch))
+
+func _aiuto_ruoli(area: Rect2, A: Dictionary) -> void:
+	var ruoli := Dati.ruoli()
+	var sel := str(A.get("sel", ""))
+	if sel == "":
+		sel = ruoli[0]["id"]
+	var gw := area.size.x * 0.56
+	var per := 9
+	var cw := minf(gw / per - 8, (area.size.y - 20) / 3.0 / RAPPORTO - 8)
+	var g := GridContainer.new()
+	g.columns = per
+	g.add_theme_constant_override("h_separation", 8)
+	g.add_theme_constant_override("v_separation", 8)
+	for x in ruoli:
+		var id: String = x["id"]
+		var b := Button.new()
+		b.flat = true
+		b.custom_minimum_size = Vector2(cw, cw * RAPPORTO)
+		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		var c := carta(id, cw, GIALLO if id == sel else Color(0, 0, 0, 0), 4 if id == sel else 0)
+		c.size = Vector2(cw, cw * RAPPORTO)
+		b.add_child(c)
+		b.pressed.connect(func(): main.aiuto_imposta(id))
+		g.add_child(b)
+	metti(g, area.position)
+	var r := Dati.r(sel)
+	var p := pannello()
+	var v := scatola(true, 12)
+	var w := area.size.x - gw - 70
+	var rr := scatola(false, 18)
+	rr.add_child(carta(sel, 220, GIALLO, 3))
+	var tt := scatola(true, 6)
+	tt.add_child(testo(str(r["nome"]), 42, GIALLO, F_TITOLO, w - 270))
+	var sq := {"villaggio": "Squadra del Villaggio", "lupi": "Squadra dei Lupi Mannari", "conciatore": "Squadra a sé: il Conciatore"}
+	tt.add_child(testo(sq[r["squadra"]], 24, TEAL if r["squadra"] == "villaggio" else ROSSO.lightened(0.2), F_TITOLO, w - 270))
+	var k := Dati.notte().find(sel)
+	tt.add_child(testo(("Si sveglia di notte (%d° nell'ordine)" % (k + 1)) if k >= 0 else "Non si sveglia di notte", 21, TENUE, F_TESTO, w - 270))
+	tt.add_child(testo({"base": "Gioco base", "daybreak": "Daybreak", "bonus": "Ruolo bonus"}[r["set"]], 21, TENUE, F_TESTO, w - 270))
+	rr.add_child(tt)
+	v.add_child(rr)
+	v.add_child(testo(str(r["abilita"]), 27, BIANCO, F_TESTO, w))
+	v.add_child(testo("Consiglio: " + str(r["consiglio"]), 23, Color("cfd8e8"), F_TESTO, w))
+	var dd: String = str(aiuto_dati()["dettagli"].get(sel, ""))
+	if dd != "":
+		v.add_child(testo(dd, 21, TENUE, F_TESTO, w))
+	p.add_child(v)
+	metti(p, area.position + Vector2(gw + 30, 0), Vector2(w + 40, 0))
+
+func _aiuto_notte(area: Rect2) -> void:
+	var p := pannello()
+	var v := scatola(true, 10)
+	v.add_child(testo("L'ordine della notte", 38, GIALLO, F_TITOLO, area.size.x - 40, HORIZONTAL_ALIGNMENT_CENTER))
+	v.add_child(testo("Il Narratore chiama i ruoli in quest'ordine. Si sveglia chi ha ricevuto quella carta all'inizio, anche se nel frattempo gliel'hanno scambiata. I ruoli al centro vengono chiamati lo stesso, così nessuno capisce chi c'è davvero.", 22, BIANCO, F_TESTO, area.size.x - 40))
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 30)
+	g.add_theme_constant_override("v_separation", 6)
+	var k := 0
+	for id in Dati.notte():
+		k += 1
+		var riga := scatola(false, 10)
+		riga.add_child(carta(id, 40))
+		riga.add_child(testo("%d. %s" % [k, Dati.nome(id)], 22, GIALLO, F_TITOLO, 300))
+		riga.add_child(testo(Dati.abilita(id), 16, BIANCO, F_TESTO, (area.size.x - 80) * 0.5 - 380))
+		g.add_child(riga)
+	v.add_child(g)
+	p.add_child(v)
+	metti(p, area.position, Vector2(area.size.x, 0))
+
+# ------------------------------------------------------------------ lo sfondo: il villaggio disegnato
+class Sfondo:
+	extends Control
+	const TAVOLOZZE := {
+		"sala": [Color("16233f"), Color("3b2850"), Color("f6d36b"), Color("0b1020"), 1.0],
+		"notte": [Color("070d22"), Color("1a1c40"), Color("eef0ff"), Color("05070f"), 1.0],
+		"alba": [Color("2b3d6b"), Color("e08a5a"), Color("ffd28a"), Color("1c1a2a"), 0.3],
+		"giorno": [Color("4bb3d0"), Color("f2d391"), Color("fff2b0"), Color("2a3b40"), 0.0],
+		"voto": [Color("3a0c1c"), Color("a33a2a"), Color("ff7a5a"), Color("150509"), 0.6],
+		"fine": [Color("2a4a6b"), Color("f0b75e"), Color("ffe6a0"), Color("1b2433"), 0.2],
+		"lupi": [Color("1d0610"), Color("6b1020"), Color("ff5a4a"), Color("0a0206"), 1.0],
+	}
+	var da: Array = TAVOLOZZE["sala"]
+	var a: Array = TAVOLOZZE["sala"]
+	var t := 1.0
+	var ora := "sala"
+	var _stelle := []
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var r := RandomNumberGenerator.new()
+		r.seed = 7
+		for k in 140:
+			_stelle.append(Vector3(r.randf(), r.randf() * 0.6, r.randf_range(0.8, 2.4)))
+		resized.connect(queue_redraw)
+
+	func vai(f: String) -> void:
+		if f == ora or not TAVOLOZZE.has(f):
+			return
+		da = _attuale()
+		a = TAVOLOZZE[f]
+		ora = f
+		t = 0.0
+
+	func _attuale() -> Array:
+		var o := []
+		for k in 4:
+			o.append((da[k] as Color).lerp(a[k], t))
+		o.append(lerpf(da[4], a[4], t))
+		return o
+
+	func _process(dt: float) -> void:
+		if t < 1.0:
+			t = minf(1.0, t + dt / 1.6)
+			queue_redraw()
+
+	func _draw() -> void:
+		var W := size.x
+		var H := size.y
+		var c := _attuale()
+		var alto: Color = c[0]
+		var basso: Color = c[1]
+		var astro: Color = c[2]
+		var terra: Color = c[3]
+		var notte: float = c[4]
+		var bande := 48
+		for k in bande:
+			draw_rect(Rect2(0, H * k / bande, W, H / bande + 1), alto.lerp(basso, float(k) / bande))
+		for s in _stelle:
+			draw_circle(Vector2(s.x * W, s.y * H), s.z, Color(1, 1, 1, 0.75 * notte))
+		# luna (o sole)
+		var lc := Vector2(W * 0.72, H * 0.2)
+		draw_circle(lc, H * 0.13, Color(astro.r, astro.g, astro.b, 0.18))
+		draw_circle(lc, H * 0.09, astro)
+		draw_circle(lc + Vector2(H * 0.03, -H * 0.012), H * 0.016, astro.darkened(0.12))
+		draw_circle(lc + Vector2(-H * 0.028, H * 0.025), H * 0.011, astro.darkened(0.1))
+		# colline e villaggio
+		var colle := PackedVector2Array()
+		for k in 41:
+			var x := W * k / 40.0
+			colle.append(Vector2(x, H * 0.72 + sin(k * 0.55) * H * 0.03 + sin(k * 0.17) * H * 0.04))
+		colle.append(Vector2(W, H))
+		colle.append(Vector2(0, H))
+		draw_colored_polygon(colle, terra.lerp(basso, 0.25))
+		var r := RandomNumberGenerator.new()
+		r.seed = 11
+		var x := 0.0
+		while x < W:
+			var w := r.randf_range(50, 110)
+			var h := r.randf_range(60, 150)
+			var y := H * 0.8 + r.randf_range(-20, 30)
+			if r.randf() < 0.3:
+				# albero
+				draw_colored_polygon(PackedVector2Array([Vector2(x + w * 0.5, y - h * 1.3), Vector2(x + w * 0.95, y), Vector2(x + w * 0.05, y)]), terra)
+			else:
+				draw_rect(Rect2(x, y - h, w, h + H), terra)
+				draw_colored_polygon(PackedVector2Array([Vector2(x - 8, y - h), Vector2(x + w * 0.5, y - h - w * 0.55), Vector2(x + w + 8, y - h)]), terra)
+				if notte > 0.4 and r.randf() < 0.55:
+					draw_rect(Rect2(x + w * 0.35, y - h * 0.6, w * 0.22, h * 0.22), Color(1.0, 0.8, 0.35, 0.8 * notte))
+			x += w + r.randf_range(4, 40)
+		draw_rect(Rect2(0, H * 0.9, W, H * 0.1), terra)

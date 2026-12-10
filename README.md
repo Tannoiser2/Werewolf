@@ -1,0 +1,31 @@
+# Lupi Mannari per una Notte
+
+Versione digitale di **One Night Ultimate Werewolf** con l'espansione **Daybreak** e i tre ruoli del Bonus Pack 1
+(Veggente dell'Aura, Principe, Maledetto), tutto in italiano con le carte originali.
+
+- **La TV** (o l'iPad collegato alla TV) è il villaggio: carte coperte dei giocatori, le carte al centro, il Narratore
+  che parla in italiano, il diario e, a fine partita, cosa è successo davvero durante la notte.
+- **I telefoni** entrano con il QR code e un selfie: ognuno guarda in segreto la sua carta, fa le azioni della notte,
+  dichiara di giorno (anche mentendo) e vota.
+- **Giocatori finti** per i posti vuoti: di notte agiscono, di giorno dichiarano (i Lupi bluffano, il Conciatore si fa
+  notare) e votano tenendo conto di ciò che sanno e di ciò che hanno sentito.
+- Mazzi pronti (Classico, Daybreak, Misto) o scelti toccando le carte sulla TV, da 3 a 10 giocatori.
+- Tutorial, regole, ruoli, ordine della notte e artefatti sia sulla TV sia sul telefono.
+
+## Struttura
+
+- `scripts/motore.gd` – il Narratore: notte nell'ordine ufficiale, scambi di carte, voto, vittorie.
+- `scripts/ia.gd` – i giocatori finti.
+- `scripts/main.gd`, `scripts/vista.gd` – il tavolo sulla TV (Godot 4.7, web).
+- `web/` – la pagina dei telefoni (HTML/JS) e il ponte con Firebase (radice `werewolf`).
+- `tools/ruoli.py`, `tools/aiuto.py` – testi italiani dei ruoli e dell'aiuto (`data/*.json`).
+- `tools/prepara_carte.py` – carte del modulo TTS con il nome in italiano.
+
+## Prove
+
+```
+godot --headless --path . --script tests/sim.gd              # partite automatiche (PARTITE, MAZZO, GIOCATORI)
+tools/costruisci_web.sh && node tests/browser.mjs build/web /tmp/prova classico 4 3 100
+```
+
+Pubblicazione: commit con `[pubblica]` nel messaggio (o Actions › Pubblica › Run workflow).
