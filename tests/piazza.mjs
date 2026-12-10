@@ -23,7 +23,7 @@ const p = await browser.newPage();
 p.on('console', (m) => { if (/error|ERROR/.test(m.text())) console.log('console:', m.text().slice(0, 200)); });
 await p.setViewportSize({ width: LARG, height: ALT });
 await p.goto(`http://localhost:8767/index.html?rete=locale&auto=1&noschermo&muto=1&piazza3d`);
-await p.waitForTimeout(12000);
+await p.waitForTimeout(Number(process.env.ATTESA || 12000));
 const N = Number(process.env.N || 14), PASSO = Number(process.env.PASSO || 3000);
 for (let i = 0; i < N; i++) {
   await p.screenshot({ path: `${out}/p${String(i).padStart(2, '0')}.jpg`, quality: 80 });

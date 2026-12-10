@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://bho7qnh6ha5o5"
-path="res://.godot/imported/villico.glb-8b0872f1b840512b0fe053c48fe392d8.scn"
+uid="uid://o6wuk8lhi63e"
+path="res://.godot/imported/hunter.glb-c6fb75debf80eeb04744ae5e6130ee3f.scn"
 
 [deps]
 
-source_file="res://assets/3d/villico.glb"
-dest_files=["res://.godot/imported/villico.glb-8b0872f1b840512b0fe053c48fe392d8.scn"]
+source_file="res://assets/3d/hunter.glb"
+dest_files=["res://.godot/imported/hunter.glb-c6fb75debf80eeb04744ae5e6130ee3f.scn"]
 
 [params]
 

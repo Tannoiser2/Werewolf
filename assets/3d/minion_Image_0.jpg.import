@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bhtjc0u6xb5lr"
-path="res://.godot/imported/lupo_Image_0.jpg-bfb11179512fad5bcd9a0d589279d9b4.ctex"
+uid="uid://dsyaphqyigssk"
+path="res://.godot/imported/minion_Image_0.jpg-c85724a303a6a358802f53bc364bc1ac.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "f41b44e6fbb0c7e1eecbe32ec3cab98b"
+"md5": "d094fcb132cbeea49006b5bda6ed9b9d"
 }
 
 [deps]
 
-source_file="res://assets/3d/lupo_Image_0.jpg"
-dest_files=["res://.godot/imported/lupo_Image_0.jpg-bfb11179512fad5bcd9a0d589279d9b4.ctex"]
+source_file="res://assets/3d/minion_Image_0.jpg"
+dest_files=["res://.godot/imported/minion_Image_0.jpg-c85724a303a6a358802f53bc364bc1ac.ctex"]
 
 [params]
 

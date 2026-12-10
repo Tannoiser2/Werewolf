@@ -12,6 +12,9 @@ test -f build/web/index.pck
 cp -r web/telefono.html web/js web/css web/font build/web/
 cp assets/carte/*.webp build/web/img/carte/
 cp assets/artefatti/*.webp build/web/img/artefatti/
+mkdir -p build/web/3d build/web/fondali
+cp assets/3d/*.glb build/web/3d/
+cp assets/fondali/*.webp build/web/fondali/
 cp data/ruoli.json data/aiuto.json data/classico.json build/web/data/
 V=$(date -u +%Y%m%d%H%M)
 sed -i "s/__VERSIONE__/$V/g" build/web/index.html

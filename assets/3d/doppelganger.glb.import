@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://gfuldc6xw8gm"
-path="res://.godot/imported/lupo.glb-d2d3b642971497d8791d82bf1e4ebf43.scn"
+uid="uid://dwyr1v278frtn"
+path="res://.godot/imported/doppelganger.glb-cb54e196fa7de5dbbf2cbc065c9d5e90.scn"
 
 [deps]
 
-source_file="res://assets/3d/lupo.glb"
-dest_files=["res://.godot/imported/lupo.glb-d2d3b642971497d8791d82bf1e4ebf43.scn"]
+source_file="res://assets/3d/doppelganger.glb"
+dest_files=["res://.godot/imported/doppelganger.glb-cb54e196fa7de5dbbf2cbc065c9d5e90.scn"]
 
 [params]
 

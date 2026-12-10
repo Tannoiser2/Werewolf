@@ -14,7 +14,7 @@ const LUCI := {
 	"notte": [Color(0.55, 0.65, 1.0), 0.55, Color(0.3, 0.35, 0.55), 0.45],
 	"pioggia": [Color(1.0, 0.75, 0.5), 0.6, Color(0.4, 0.4, 0.55), 0.45],
 	"incendio": [Color(1.0, 0.5, 0.25), 0.8, Color(0.5, 0.25, 0.2), 0.45],
-	"luna_rossa": [Color(1.0, 0.35, 0.3), 0.7, Color(0.5, 0.15, 0.15), 0.45],
+	"luna_rossa": [Color(1.0, 0.55, 0.5), 0.95, Color(0.6, 0.3, 0.3), 0.6],
 	"aurora": [Color(0.5, 1.0, 0.75), 0.6, Color(0.25, 0.45, 0.4), 0.45],
 	"magia": [Color(0.8, 0.55, 1.0), 0.65, Color(0.4, 0.25, 0.55), 0.45],
 	"rivelazione": [Color(1.0, 0.85, 0.55), 0.85, Color(0.35, 0.3, 0.3), 0.4],
@@ -32,6 +32,8 @@ var fondo_a: TextureRect
 var fondo_b: TextureRect
 var fondale := ""
 var libreria: AnimationLibrary
+var modelli := {}  # nome -> scena modello già pronta, da duplicare
+var fondali := {}  # nome -> Texture2D
 var attori := {}  # id -> {"nodo": Node3D, "ap": AnimationPlayer}
 # camera: rotazione e zoom limitati, perché dietro c'è un quadro
 var yaw := 0.0
@@ -70,7 +72,46 @@ func _ready() -> void:
 	cam.fov = 42
 	add_child(cam)
 	_aggiorna_camera()
-	var anims: Node = load("res://assets/3d/animazioni.glb").instantiate()
+
+## scarica (sul web) o legge (in Godot) un file degli asset 3D: non stanno nel pacchetto del gioco
+func _scarica(rel: String) -> PackedByteArray:
+	if not OS.has_feature("web"):
+		return FileAccess.get_file_as_bytes("res://assets/" + rel)
+	var url := str(JavaScriptBridge.eval("new URL('%s', location.href).href" % rel))
+	var h := HTTPRequest.new()
+	add_child(h)
+	h.request(url)
+	var r: Array = await h.request_completed
+	h.queue_free()
+	return r[3] if int(r[1]) == 200 else PackedByteArray()
+
+func _gltf(rel: String) -> Node:
+	var b := await _scarica(rel)
+	var doc := GLTFDocument.new()
+	var st := GLTFState.new()
+	if b.is_empty() or doc.append_from_buffer(b, "", st) != OK:
+		push_error("piazza3d: non riesco a caricare " + rel)
+		return Node3D.new()
+	return doc.generate_scene(st)
+
+## carica animazioni, fondali e i modelli richiesti; va atteso prima di aggiungere personaggi
+func prepara(nomi: Array) -> void:
+	var cl := CanvasLayer.new()
+	add_child(cl)
+	var l := Label.new()
+	l.add_theme_font_override("font", load("res://assets/font/LilitaOne.ttf"))
+	l.add_theme_font_size_override("font_size", 54)
+	l.add_theme_color_override("font_color", Color("f4c542"))
+	l.add_theme_color_override("font_outline_color", Color(0.1, 0.05, 0.08))
+	l.add_theme_constant_override("outline_size", 14)
+	l.set_anchors_preset(Control.PRESET_FULL_RECT)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	cl.add_child(l)
+	var tot := FONDALI.size() + nomi.size() + 1
+	var fatti := 0
+	l.text = "Il villaggio si prepara..."
+	var anims: Node = await _gltf("3d/animazioni.glb")
 	var ap: AnimationPlayer = anims.find_children("*", "AnimationPlayer", true, false)[0]
 	libreria = AnimationLibrary.new()
 	for n in ap.get_animation_list():
@@ -82,6 +123,23 @@ func _ready() -> void:
 			_togli_avanzamento(a)
 		libreria.add_animation(n, a)
 	anims.free()
+	for f in ["notte"] + FONDALI:
+		if fondali.has(f):
+			continue
+		var b := await _scarica("fondali/%s.webp" % f)
+		var im := Image.new()
+		if im.load_webp_from_buffer(b) == OK:
+			fondali[f] = ImageTexture.create_from_image(im)
+			if f == "notte":
+				imposta_fondale("notte", 0.0)
+		fatti += 1
+		l.text = "Il villaggio si prepara... %d%%" % (100 * fatti / tot)
+	for n in nomi:
+		if not modelli.has(n):
+			modelli[n] = await _gltf("3d/%s.glb" % n)
+		fatti += 1
+		l.text = "Arrivano gli abitanti... %d%%" % (100 * fatti / tot)
+	cl.queue_free()
 	imposta_fondale("notte", 0.0)
 
 ## il bacino resta sul posto in orizzontale: lo spostamento lo fa il nodo del personaggio
@@ -97,7 +155,7 @@ func imposta_fondale(nome: String, durata := 1.5) -> void:
 	if nome == fondale:
 		return
 	fondale = nome
-	var tex: Texture2D = load("res://assets/fondali/%s.webp" % nome)
+	var tex: Texture2D = fondali.get(nome)
 	fondo_b.texture = fondo_a.texture
 	fondo_b.modulate.a = 1.0
 	fondo_a.texture = tex
@@ -118,9 +176,9 @@ func imposta_fondale(nome: String, durata := 1.5) -> void:
 	tw.tween_property(env, "ambient_light_color", l[2], durata)
 	tw.tween_property(env, "ambient_light_energy", l[3], durata)
 
-## un personaggio in piazza: modello = nome del file in assets/3d (villico, lupo, ...)
+## un personaggio in piazza: modello = id del ruolo (villager, werewolf, seer, ...), già caricato con prepara()
 func aggiungi(id: String, modello: String, pos: Vector3, guarda := Vector3(0, 0, 4)) -> void:
-	var n: Node3D = load("res://assets/3d/%s.glb" % modello).instantiate()
+	var n: Node3D = modelli[modello].duplicate()
 	add_child(n)
 	n.position = pos
 	_guarda(n, guarda)
@@ -247,57 +305,77 @@ func _unhandled_input(e: InputEvent) -> void:
 			ang0 = a
 			_aggiorna_camera()
 
-# ------------------------------------------------------------------ prova: una notte e un giorno raccontati dai personaggi
+# ------------------------------------------------------------------ prova: i ruoli base raccontano una notte e un giorno
+const BASE := ["villager", "werewolf", "seer", "robber", "troublemaker", "tanner", "drunk", "hunter", "mason", "insomniac", "minion", "doppelganger"]
+var casa := {}
+
 func prova() -> void:
-	aggiungi("anna", "villico", Vector3(-1.6, 0, 0.3))
-	aggiungi("bruno", "villico", Vector3(-0.4, 0, -0.6))
-	aggiungi("carlo", "villico", Vector3(1.6, 0, 0.3))
-	aggiungi("lupo", "lupo", Vector3(0.6, 0, 1.3))
+	await prepara(BASE)
+	zoom = 0.9
+	_aggiorna_camera()
+	var c := Vector3(0, 0, 0.3)
+	for k in BASE.size():
+		var a := lerpf(-PI * 0.47, PI * 0.47, k / float(BASE.size() - 1))
+		var p := Vector3(sin(a) * 3.0, 0, 0.8 - cos(a) * 2.0)
+		aggiungi(BASE[k], BASE[k], p, Vector3(0, 0, 2.2))
+		casa[BASE[k]] = p
+	# il villico in mezzo, davanti a tutti: sarà la vittima
 	while true:
-		imposta_fondale("notte", 1.5)
+		await imposta_fondale_e_aspetta("notte", 1.5)
 		for id in attori:
 			fai(id, "sonnecchia", 0.8)
-		await get_tree().create_timer(2.5).timeout
+		await get_tree().create_timer(2.0).timeout
 		imposta_fondale("luna_rossa", 1.2)
-		fai("lupo", "fermo", 0.6)
+		fai("werewolf", "fermo", 0.6)
 		await get_tree().create_timer(0.8).timeout
-		await cammina("lupo", pos("carlo") + Vector3(-0.9, 0, 0.6), "furtivo", 0.7)
-		await guarda("lupo", pos("carlo"))
-		await fai_e_aspetta("lupo", "ululato")
-		fai("lupo", "balzo")
+		await cammina("werewolf", casa["villager"] + Vector3(0.8, 0, 0.5), "furtivo", 0.8)
+		await guarda("werewolf", pos("villager"))
+		await fai_e_aspetta("werewolf", "ululato")
+		fai("werewolf", "balzo")
 		await get_tree().create_timer(0.35).timeout
-		await fai_e_aspetta("carlo", "muore")
-		await cammina("lupo", Vector3(0.6, 0, 1.3), "furtivo", 0.9)
-		await guarda("lupo", Vector3(0, 0, 4))
-		fai("lupo", "sonnecchia", 0.8)
+		await fai_e_aspetta("villager", "muore")
+		await cammina("werewolf", casa["werewolf"], "furtivo", 1.0)
+		await guarda("werewolf", c)
+		fai("werewolf", "sonnecchia", 0.8)
+		imposta_fondale("magia", 1.2)
+		fai("robber", "fermo", 0.6)
+		await get_tree().create_timer(0.6).timeout
+		await cammina("robber", casa["troublemaker"] + Vector3(0.6, 0, 0.4), "furtivo", 1.0)
+		await get_tree().create_timer(0.6).timeout
+		await cammina("robber", casa["robber"], "furtivo", 1.0)
+		await guarda("robber", c)
+		fai("robber", "sonnecchia", 0.8)
 		imposta_fondale("alba", 2.0)
 		await get_tree().create_timer(2.0).timeout
 		imposta_fondale("giorno", 1.5)
-		for id in ["anna", "bruno", "lupo"]:
-			fai(id, "fermo", 0.8)
-		await get_tree().create_timer(1.2).timeout
-		fai("anna", "paura")
-		fai("bruno", "fermo")
-		fai("lupo", "fermo")
+		for id in attori:
+			if id != "villager":
+				fai(id, "fermo", 0.8)
+		await get_tree().create_timer(1.0).timeout
+		for id in ["tanner", "insomniac", "drunk"]:
+			fai(id, "paura")
 		await get_tree().create_timer(2.0).timeout
-		await guarda("anna", pos("lupo"))
-		fai("anna", "litiga")
-		await guarda("lupo", pos("anna"))
-		fai("lupo", "no_dito")
-		fai("bruno", "parla")
-		await get_tree().create_timer(4.0).timeout
+		await guarda("seer", pos("werewolf"))
+		fai("seer", "litiga")
+		await guarda("werewolf", pos("seer"))
+		fai("werewolf", "no_dito")
+		for id in ["mason", "hunter", "doppelganger", "minion", "troublemaker", "robber"]:
+			fai(id, "parla")
+		await get_tree().create_timer(5.0).timeout
 		imposta_fondale("tramonto", 1.5)
-		await guarda("anna", Vector3(0, 0, 4))
-		await guarda("bruno", Vector3(0, 0, 4))
-		fai("anna", "mano_su")
-		await get_tree().create_timer(0.4).timeout
-		fai("bruno", "mano_su")
+		for id in attori:
+			if id in ["villager", "werewolf"]:
+				continue
+			fai(id, "mano_su" if id != "minion" else "no_dito")
+			await get_tree().create_timer(0.15).timeout
+		await get_tree().create_timer(1.5).timeout
+		await fai_e_aspetta("werewolf", "muore")
 		await get_tree().create_timer(2.0).timeout
-		await fai_e_aspetta("lupo", "muore")
-		await get_tree().create_timer(2.0).timeout
-		# di nuovo in piedi per ricominciare
 		for id in attori:
 			fai(id, "fermo", 0.0)
-		attori["lupo"]["nodo"].position = Vector3(0.6, 0, 1.3)
-		for id in attori:
-			_guarda(attori[id]["nodo"], Vector3(0, 0, 4))
+			attori[id]["nodo"].position = casa[id]
+			_guarda(attori[id]["nodo"], Vector3(0, 0, 2.2))
+
+func imposta_fondale_e_aspetta(nome: String, durata: float) -> void:
+	imposta_fondale(nome, durata)
+	await get_tree().create_timer(durata).timeout
