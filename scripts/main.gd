@@ -64,6 +64,12 @@ func _ready() -> void:
 	rete.avvia("")
 	if par.has("aiuto"):
 		apri_aiuto(str(par["aiuto"]), int(par.get("pag", 0)))
+	if par.has("piazza3d"):
+		vista.visible = false
+		var pz := Piazza3D.new()
+		get_tree().root.add_child.call_deferred(pz)
+		pz.ready.connect(pz.prova)
+		return
 	vista.ridisegna()
 
 # ------------------------------------------------------------------ sala d'attesa
