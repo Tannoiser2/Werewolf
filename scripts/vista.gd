@@ -27,6 +27,11 @@ var sfondo: Sfondo
 var strato: Control
 var lampo_rect: ColorRect
 var _aiuto_dati := {}
+var alto: CanvasLayer          # sopra i nomi dei personaggi in piazza: narrazione, comandi, dichiarazioni
+var _alto_c: Control
+var _pan_ann: Control = null
+var _ann_id := ""
+var _ann_chiude := false
 
 func _ready() -> void:
 	sfondo = Sfondo.new()
@@ -35,6 +40,13 @@ func _ready() -> void:
 	strato = Control.new()
 	strato.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(strato)
+	alto = CanvasLayer.new()
+	alto.layer = 5
+	add_child(alto)
+	_alto_c = Control.new()
+	_alto_c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_alto_c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	alto.add_child(_alto_c)
 	strato.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	resized.connect(ridisegna)
 
@@ -183,6 +195,11 @@ func ridisegna() -> void:
 	for c in strato.get_children():
 		strato.remove_child(c)
 		c.queue_free()
+	if _alto_c != null:
+		for c in _alto_c.get_children():
+			_alto_c.remove_child(c)
+			c.queue_free()
+	_pan_ann = null
 	var tre_d: bool = main.vista_3d() and main.aiuto.is_empty()
 	sfondo.visible = not tre_d
 	mouse_filter = Control.MOUSE_FILTER_IGNORE if tre_d else Control.MOUSE_FILTER_STOP
@@ -757,7 +774,9 @@ func _tavolo_3d() -> void:
 			rb.add_child(bottone("NUOVA PARTITA", 22, main.nuova_partita, true, 260, Color(0.15, 0.5, 0.25)))
 			c.add_child(rb)
 		p.add_child(c)
-		metti(p, Vector2((W - w) * 0.5, 14), Vector2(w, 0))
+		_alto_c.add_child(p)
+		p.position = Vector2((W - w) * 0.5, 14)
+		p.size = Vector2(w, 0)
 	# in basso a destra: aiuto, voce, ritorno al tavolo di carte
 	var rb2 := scatola(false, 8)
 	rb2.add_child(bottone("AIUTO", 18, func(): main.apri_aiuto("ruoli", 0), true, 130, Color(0.16, 0.2, 0.32)))
@@ -767,9 +786,56 @@ func _tavolo_3d() -> void:
 			main.rete.parla("", false)
 		ridisegna(), true, 150, Color(0.16, 0.2, 0.32)))
 	rb2.add_child(bottone("TAVOLO DI CARTE", 18, func(): main.attiva_3d(false), true, 230, Color(0.16, 0.2, 0.32)))
-	metti(rb2, Vector2(W - 540, H - 62), Vector2(526, 48))
+	_alto_c.add_child(rb2)
+	rb2.position = Vector2(W - 540, H - 62)
+	rb2.size = Vector2(526, 48)
 	if not main.annuncio.is_empty() and not replay:
-		_annuncio(m, Vector2(W * 0.5, H * 0.62))
+		_annuncio_3d(m)
+
+## la dichiarazione sale dal basso davanti ai personaggi e poi scende via
+func _annuncio_3d(m) -> void:
+	var a: Dictionary = main.annuncio
+	var p: int = a["p"]
+	var d: Dictionary = a["d"]
+	var W := size.x
+	var H := size.y
+	var pan := pannello(Color(0.04, 0.06, 0.12, 0.95), GIALLO, 3)
+	var r := scatola(false, 20)
+	var r_id := str(d.get("r", ""))
+	if r_id != "":
+		r.add_child(carta(r_id, 150, GIALLO, 3))
+	else:
+		r.add_child(_tondo(main.foto_di(p), m.nome(p), 110))
+	var v := scatola(true, 6)
+	var w := minf(W * 0.5, 760.0)
+	v.add_child(testo("%s dice:" % m.nome(p), 28, TENUE, F_TITOLO, w))
+	for t in m.frasi(p, d):
+		v.add_child(testo(t, 28, BIANCO, F_TESTO, w))
+	if r_id != "":
+		var ab := Dati.abilita(r_id) if m is Motore else str(Classico.ruolo(m.S["regole"], r_id).get("abilita", ""))
+		v.add_child(testo(ab, 18, Color("cfd8e8"), F_TESTO, w))
+	r.add_child(v)
+	pan.add_child(r)
+	_alto_c.add_child(pan)
+	pan.reset_size()
+	var lx := (W - pan.size.x) * 0.5
+	var fine_y := H - pan.size.y - 80
+	_pan_ann = pan
+	var id := str(p) + JSON.stringify(d)
+	if id != _ann_id:
+		_ann_id = id
+		_ann_chiude = false
+		pan.position = Vector2(lx, H + 10)
+		var tw := pan.create_tween()
+		tw.tween_property(pan, "position:y", fine_y, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	else:
+		pan.position = Vector2(lx, H + 20 if _ann_chiude else fine_y)
+
+func chiudi_annuncio() -> void:
+	_ann_chiude = true
+	if _pan_ann != null and is_instance_valid(_pan_ann):
+		var tw := _pan_ann.create_tween()
+		tw.tween_property(_pan_ann, "position:y", size.y + 20, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
 
 # ------------------------------------------------------------------ il villaggio della versione classica (più notti)
 ## disposizione dei giocatori attorno al bordo, in senso orario (la stessa della versione a una notte)

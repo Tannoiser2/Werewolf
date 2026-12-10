@@ -715,7 +715,7 @@ func _accusa(a: int, b: int) -> void:
 	if not S.has("storico"):
 		S["storico"] = []
 	S["storico"].append({"b": b, "si": S["voto"]["voti"].duplicate()})
-	_film({"t": "voti", "b": b, "v": S["voto"]["voti"].duplicate()}, "Giorno %d: il villaggio vota su %s." % [S["giorno"], nome(b)])
+	_film({"t": "voti", "a": int(S["voto"].get("a", -1)), "b": b, "v": S["voto"]["voti"].duplicate()}, "Giorno %d: %s accusa %s e il villaggio vota." % [S["giorno"], nome(int(S["voto"].get("a", -1))) if int(S["voto"].get("a", -1)) >= 0 else "qualcuno", nome(b)])
 	var si := 0
 	var nomi := []
 	for k in S["voto"]["voti"]:
@@ -785,6 +785,11 @@ func _ballottaggio() -> void:
 			if sosp.size() < 2 and not j in sosp:
 				sosp.append(j)
 	S["sospetti"] = sosp
+	var vs := {}
+	for p in r:
+		if r[p].size() > 0:
+			vs[str(p)] = int(r[p][0])
+	_film({"t": "sospetti", "v": vs, "sosp": sosp.duplicate()}, "Giorno %d: i sospettati sono %s e %s." % [S["giorno"], nome(sosp[0]), nome(sosp[1])])
 	_diario("Sospettati: %s e %s." % [nome(sosp[0]), nome(sosp[1])])
 	_narra("Il ballottaggio", "Vanno al ballottaggio %s e %s. Possono difendersi, poi votano i vivi non sospettati." % [nome(sosp[0]), nome(sosp[1])])
 	await attendi.call(6.0)
@@ -804,8 +809,8 @@ func _ballottaggio() -> void:
 	if not S.has("storico"):
 		S["storico"] = []
 	S["storico"].append({"sosp": sosp.duplicate(), "voti": S["voto"]["voti"].duplicate()})
-	_film({"t": "voti", "b": -1, "v": S["voto"]["voti"].duplicate()}, "Giorno %d: ballottaggio tra %s e %s." % [S["giorno"], nome(sosp[0]), nome(sosp[1])])
 	var linciato: int = sosp[0] if c2[sosp[0]] > c2[sosp[1]] else (sosp[1] if c2[sosp[1]] > c2[sosp[0]] else sosp[rng.randi() % 2])
+	_film({"t": "ballottaggio", "v": S["voto"]["voti"].duplicate(), "sosp": sosp.duplicate(), "b": linciato}, "Giorno %d: ballottaggio tra %s e %s." % [S["giorno"], nome(sosp[0]), nome(sosp[1])])
 	_diario("Ballottaggio: %s %d, %s %d." % [nome(sosp[0]), c2[sosp[0]], nome(sosp[1]), c2[sosp[1]]])
 	_narra("Linciato", "Il villaggio ha deciso: %s viene linciato." % nome(linciato))
 	_storia("Giorno %d: %s viene linciato (%s)." % [S["giorno"], nome(linciato), nome_ruolo(ruolo_di(linciato))])

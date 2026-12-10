@@ -22,9 +22,16 @@ const LUCI := {
 	"nebbia": [Color(1.0, 0.85, 0.9), 0.7, Color(0.75, 0.7, 0.75), 0.55],
 }
 ## animazioni che si ripetono; le altre si fermano sull'ultimo fotogramma
-const CICLICHE := ["sonnecchia", "fermo", "parla", "litiga", "dorme", "furtivo", "paura", "no_dito"]
+const CICLICHE := ["sonnecchia", "fermo", "parla", "litiga", "dorme", "furtivo", "paura", "no_dito", "idle1", "idle2", "idle3", "idle4",
+	"seduto", "sonnecchia_seduto", "abbattuto", "cammina", "corre"]
+## posture da seduto: il bacino va sopra la panca, 22 cm dietro i piedi
+const SEDUTE := ["seduto", "sonnecchia_seduto"]
+const IDLE := ["fermo", "idle1", "idle2", "idle3", "idle4"]
+const DIETRO := 0.22
+## velocità a cui l'animazione fa avanzare i piedi (m/s): il personaggio si sposta a quella velocità, così non scivola
+var PASSO := {"cammina": 1.15, "corre": 3.3, "abbattuto": 0.55, "furtivo": 0.9}
 ## animazioni che camminano: si toglie lo spostamento del bacino e si muove il personaggio
-const CAMMINANO := ["furtivo", "balzo"]
+const CAMMINANO := ["furtivo", "balzo", "assalto", "paura", "trionfo", "no_dito", "litiga"]
 
 var cam: Camera3D
 var luce: DirectionalLight3D
@@ -42,6 +49,8 @@ var attori := {}  # id -> {"nodo": Node3D, "ap": AnimationPlayer}
 # camera: rotazione e zoom limitati, perché dietro c'è un quadro
 var yaw := 0.0
 var zoom := 1.0
+var lontano := 1.0   # quanto allontanare la camera per far stare tutti (dipende dal numero di giocatori)
+var guardo_z := 0.0
 var tocchi := {}
 var dist0 := 0.0
 var ang0 := 0.0
@@ -136,7 +145,13 @@ func prepara(nomi: Array) -> void:
 		var a: Animation = ap.get_animation(n).duplicate(true)
 		a.loop_mode = Animation.LOOP_LINEAR if n in CICLICHE else Animation.LOOP_NONE
 		if n in CAMMINANO:
-			_togli_avanzamento(a)
+			_togli_avanzamento(a, n)
+		if n in SEDUTE:
+			_allinea_bacino(a, 0)
+		elif n == "siede":
+			_allinea_bacino(a, -1)
+		elif n == "alza":
+			_allinea_bacino(a, 0)
 		libreria.add_animation(n, a)
 	anims.free()
 	for f in ["notte"] + FONDALI:
@@ -160,11 +175,26 @@ func prepara(nomi: Array) -> void:
 	caricando = false
 	caricata.emit()
 
+## sposta in orizzontale il bacino di tutta l'animazione così che al fotogramma k (0 il primo, -1 l'ultimo)
+## stia seduto sulla panca: al centro, DIETRO metri dietro i piedi
+func _allinea_bacino(a: Animation, k: int) -> void:
+	for t in a.get_track_count():
+		if a.track_get_type(t) == Animation.TYPE_POSITION_3D and str(a.track_get_path(t)).ends_with("Hips"):
+			var nk := a.track_get_key_count(t)
+			var rif: Vector3 = a.track_get_key_value(t, 0 if k == 0 else nk - 1)
+			var d := Vector3(-rif.x, 0, -DIETRO - rif.z)
+			for j in nk:
+				a.track_set_key_value(t, j, a.track_get_key_value(t, j) + d)
+
 ## il bacino resta sul posto in orizzontale: lo spostamento lo fa il nodo del personaggio
-func _togli_avanzamento(a: Animation) -> void:
+func _togli_avanzamento(a: Animation, nome := "") -> void:
 	for t in a.get_track_count():
 		if a.track_get_type(t) == Animation.TYPE_POSITION_3D and str(a.track_get_path(t)).ends_with("Hips"):
 			var p0: Vector3 = a.track_get_key_value(t, 0)
+			var p1: Vector3 = a.track_get_key_value(t, a.track_get_key_count(t) - 1)
+			var d := Vector2(p1.x - p0.x, p1.z - p0.z).length()
+			if nome != "" and a.length > 0.1 and d > 0.05:
+				PASSO[nome] = d / a.length
 			for k in a.track_get_key_count(t):
 				var p: Vector3 = a.track_get_key_value(t, k)
 				a.track_set_key_value(t, k, Vector3(p0.x, p.y, p0.z))
@@ -203,6 +233,7 @@ func aggiungi(id: String, modello: String, pos: Vector3, guarda := Vector3(0, 0,
 	add_child(n)
 	n.position = pos
 	_guarda(n, guarda)
+	var mats := []
 	for m in n.find_children("*", "MeshInstance3D", true, false):
 		var mi: MeshInstance3D = m
 		for s in mi.mesh.get_surface_count():
@@ -213,6 +244,10 @@ func aggiungi(id: String, modello: String, pos: Vector3, guarda := Vector3(0, 0,
 				sm.roughness = 0.85
 				sm.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 				mi.set_surface_override_material(s, sm)
+				var gm := ShaderMaterial.new()
+				gm.shader = _shader_grigio()
+				gm.set_shader_parameter("tex", sm.albedo_texture)
+				mats.append([mi, s, sm, gm])
 	# ombra morbida sotto i piedi
 	var om := MeshInstance3D.new()
 	var q := QuadMesh.new()
@@ -234,12 +269,42 @@ func aggiungi(id: String, modello: String, pos: Vector3, guarda := Vector3(0, 0,
 	om.material_override = sm
 	om.position.y = 0.01
 	n.add_child(om)
+	# le animazioni sono state fatte sul Villico: il bacino si sposta in proporzione alle gambe di ciascuno
+	# (così i piedi poggiano a terra, non scivolano e da seduti toccano il suolo)
+	for x in n.find_children("*", "Skeleton3D", true, false):
+		var skl: Skeleton3D = x
+		var hb := skl.find_bone("mixamorig_Hips")
+		if hb >= 0:
+			skl.motion_scale = skl.get_bone_global_rest(hb).origin.y / 0.8394
 	var ap := AnimationPlayer.new()
 	n.add_child(ap)
 	ap.root_node = NodePath("..")
 	ap.add_animation_library("", libreria)
-	attori[id] = {"nodo": n, "ap": ap}
+	attori[id] = {"nodo": n, "ap": ap, "idle": IDLE[randi() % IDLE.size()], "vel": randf_range(0.85, 1.15), "mats": mats}
 	fai(id, "fermo")
+
+var _sh_grigio: Shader = null
+func _shader_grigio() -> Shader:
+	if _sh_grigio == null:
+		_sh_grigio = Shader.new()
+		_sh_grigio.code = """shader_type spatial;
+render_mode specular_disabled;
+uniform sampler2D tex : source_color, filter_linear_mipmap;
+void fragment() {
+	vec3 c = texture(tex, UV).rgb;
+	float g = dot(c, vec3(0.299, 0.587, 0.114));
+	ALBEDO = vec3(g) * 0.95;
+	ROUGHNESS = 0.9;
+}"""
+	return _sh_grigio
+
+## in bianco e nero chi non ha ancora detto chi è
+func grigio(id: String, on: bool) -> void:
+	if not attori.has(id) or bool(attori[id].get("grigio", false)) == on:
+		return
+	attori[id]["grigio"] = on
+	for x in attori[id]["mats"]:
+		x[0].set_surface_override_material(x[1], x[3] if on else x[2])
 
 func _guarda(n: Node3D, verso: Vector3) -> void:
 	var d := verso - n.position
@@ -247,22 +312,40 @@ func _guarda(n: Node3D, verso: Vector3) -> void:
 	if d.length() > 0.01:
 		n.rotation.y = atan2(d.x, d.z)
 
-func fai(id: String, anim: String, fusione := 0.35) -> void:
-	var ap: AnimationPlayer = attori[id]["ap"]
-	ap.play(anim, fusione)
+func fai(id: String, anim: String, fusione := 0.35, velocita := 1.0) -> void:
+	if not attori.has(id):
+		return
+	var a: Dictionary = attori[id]
+	var ap: AnimationPlayer = a["ap"]
+	if anim == "fermo":
+		anim = a.get("idle", "fermo")
+	a["seduto"] = anim in SEDUTE or anim == "siede"
+	a["a_terra"] = anim in ["muore", "atterrato"]
+	if anim in CICLICHE and velocita == 1.0:
+		# ognuno con il suo ritmo e da un punto diverso: niente movimenti all'unisono
+		ap.play(anim, fusione, float(a.get("vel", 1.0)))
+		if ap.current_animation == anim and fusione > 0.0 and anim in SEDUTE + IDLE:
+			ap.seek(randf() * ap.get_animation(anim).length, false)
+	else:
+		ap.play(anim, fusione, velocita)
 
 ## aspetta la fine di un'animazione non ciclica
-func fai_e_aspetta(id: String, anim: String) -> void:
-	fai(id, anim)
+func fai_e_aspetta(id: String, anim: String, velocita := 1.0) -> void:
+	fai(id, anim, 0.3, velocita)
 	var ap: AnimationPlayer = attori[id]["ap"]
-	await get_tree().create_timer(ap.get_animation(anim).length - 0.05).timeout
+	await get_tree().create_timer(maxf(0.1, ap.get_animation(anim).length / velocita - 0.05)).timeout
 
 ## cammina (con l'animazione data) fino a una posizione, girandosi verso di essa
-func cammina(id: String, verso: Vector3, anim := "furtivo", velocita := 0.9) -> void:
+func cammina(id: String, verso: Vector3, anim := "furtivo", _velocita := 0.9) -> void:
 	var n: Node3D = attori[id]["nodo"]
-	_guarda(n, verso)
-	fai(id, anim)
-	var t := n.position.distance_to(verso) / velocita
+	var dist := n.position.distance_to(verso)
+	if dist < 0.02:
+		return
+	# prima si gira sul posto, poi cammina alla velocità dei suoi passi (niente scivolate)
+	await guarda(id, verso)
+	fai(id, anim, 0.25)
+	var v: float = float(PASSO.get(anim, 1.0)) * float(attori[id].get("vel", 1.0))
+	var t := dist / maxf(v, 0.2)
 	var tw := create_tween()
 	tw.tween_property(n, "position", verso, t)
 	await tw.finished
@@ -270,9 +353,13 @@ func cammina(id: String, verso: Vector3, anim := "furtivo", velocita := 0.9) -> 
 func guarda(id: String, verso: Vector3) -> void:
 	var n: Node3D = attori[id]["nodo"]
 	var d := verso - n.position
-	var r := atan2(d.x, d.z)
+	if Vector2(d.x, d.z).length() < 0.01:
+		return
+	var diff := angle_difference(n.rotation.y, atan2(d.x, d.z))
+	if absf(diff) < 0.05:
+		return
 	var tw := create_tween()
-	tw.tween_property(n, "rotation:y", lerp_angle(n.rotation.y, r, 1.0), 0.4)
+	tw.tween_property(n, "rotation:y", n.rotation.y + diff, 0.15 + absf(diff) * 0.22)
 	await tw.finished
 
 func pos(id: String) -> Vector3:
@@ -286,8 +373,10 @@ func _aggiorna_camera() -> void:
 	var aspetto := vs.x / maxf(vs.y, 1.0)
 	if aspetto < 16.0 / 9.0:
 		r *= (16.0 / 9.0) / maxf(aspetto, 0.5)
-	var c := Vector3(0, 0.95, 0)
-	cam.position = c + Vector3(sin(yaw) * r, 0.75, cos(yaw) * r)
+	# con tanti giocatori il cerchio è più grande: la camera si allontana e sale un poco
+	r *= lontano
+	var c := Vector3(0, 0.95, guardo_z)
+	cam.position = c + Vector3(sin(yaw) * r, 0.75 + (lontano - 1.0) * 0.5, cos(yaw) * r)
 	cam.look_at(c + Vector3(0, 0.15, 0))
 	# il quadro dietro si sposta appena, come se fosse lontano
 	if fondo_a:
@@ -332,8 +421,11 @@ func _unhandled_input(e: InputEvent) -> void:
 			_aggiorna_camera()
 
 # ------------------------------------------------------------------ la partita in piazza
-## i modelli fatti con Meshy (i ruoli del gioco base); gli altri ruoli usano il più simile o il Villico
+## i modelli fatti con Meshy (i ruoli del gioco base, i villici in cinque varianti e la panca)
+const VILLICI := ["villager", "villager_contadina", "villager_anziano", "villager_fornaia", "villager_ragazzo"]
 const BASE := ["villager", "werewolf", "seer", "robber", "troublemaker", "tanner", "drunk", "hunter", "mason", "insomniac", "minion", "doppelganger"]
+const MODELLI := BASE + ["villager_contadina", "villager_anziano", "villager_fornaia", "villager_ragazzo", "panca"]
+## gli altri ruoli usano il modello più simile o un Villico
 const SIMILI := {"alpha_wolf": "werewolf", "mystic_wolf": "werewolf", "dream_wolf": "werewolf", "werewolf_2": "werewolf",
 	"apprentice_seer": "seer", "aura_seer": "seer", "paranormal_investigator": "robber", "village_idiot": "drunk",
 	"lt_lupo": "werewolf", "lt_villico": "villager", "lt_veggente": "seer", "lt_massone": "mason", "lt_indemoniato": "minion",
@@ -343,15 +435,26 @@ var n_gioc := 0
 var etichetta_cb: Callable  # func(i: int) -> Control: nome e selfie sopra la testa
 var strato_nomi: CanvasLayer
 var didascalia: Label
+var lampo: ColorRect
 var stato := {}   # id -> ultima animazione chiesta dalla partita (per non ripeterla a ogni aggiornamento)
 var modello_att := {}  # id -> modello in uso
 var in_replay := false
+var in_scena := false
 var _parla_fino := {}
+var panche: Array = []
+var centro_c := Vector3.ZERO   # centro del semicerchio: dove va chi è accusato
+var raggio := 2.0
+var larghezza := 2.0
+var _film_visti := 0
+var _coda: Array = []
+var _ultimo_m = null
 
-static func modello_di(r: String) -> String:
-	if r in BASE:
-		return r
-	return str(SIMILI.get(r, "villager"))
+## il modello di un ruolo; i Villici hanno cinque facce diverse, una per giocatore
+static func modello_di(r: String, i := 0) -> String:
+	var m := r if r in BASE else str(SIMILI.get(r, "villager"))
+	if m == "villager":
+		return VILLICI[(i * 3 + 1) % VILLICI.size()]
+	return m
 
 func _dentro() -> void:
 	if strato_nomi != null:
@@ -359,6 +462,11 @@ func _dentro() -> void:
 	strato_nomi = CanvasLayer.new()
 	strato_nomi.layer = 1
 	add_child(strato_nomi)
+	lampo = ColorRect.new()
+	lampo.color = Color(0.7, 0.0, 0.0, 0.0)
+	lampo.set_anchors_preset(Control.PRESET_FULL_RECT)
+	lampo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	strato_nomi.add_child(lampo)
 	didascalia = Label.new()
 	didascalia.add_theme_font_override("font", load("res://assets/font/LilitaOne.ttf"))
 	didascalia.add_theme_font_size_override("font_size", 34)
@@ -374,66 +482,120 @@ func _dentro() -> void:
 	didascalia.offset_right = -120
 	strato_nomi.add_child(didascalia)
 
-## posti in semicerchio aperto verso la camera; con tanti giocatori su due file sfalsate
+# ------------------------------------------------------------------ semicerchio e panche
+## il semicerchio si apre di più e si allarga con il numero di giocatori (circa 85 cm a testa)
+func _geometria(n: int) -> void:
+	# un semicerchio schiacciato: largo quanto serve, ma poco profondo, così nessuno finisce lontano sul fondale
+	larghezza = clampf(0.36 * n, 1.8, 3.9)
+	raggio = clampf(0.2 * n, 1.2, 1.9)
+	centro_c = Vector3(0, 0, 0.7)
+	lontano = maxf(1.0, (1.5 * larghezza + 1.3) / 5.4)
+	guardo_z = 0.0
+
+func _angolo(i: int, n: int) -> float:
+	var a := deg_to_rad(clampf(30.0 + 4.0 * n, 50.0, 80.0))
+	return lerpf(-a, a, i / float(maxi(n - 1, 1))) if n > 1 else 0.0
+
 func posto(i: int, n: int) -> Vector3:
-	var larg := clampf(0.4 * n, 1.6, 2.9)
-	var a := lerpf(-PI * 0.46, PI * 0.46, i / float(maxi(n - 1, 1))) if n > 1 else 0.0
-	var p := Vector3(sin(a) * larg, 0, 0.9 - cos(a) * 2.1)
-	if n > 10 and i % 2 == 1:
-		p.z -= 0.7
-	return p
+	var a := _angolo(i, n)
+	return centro_c + Vector3(sin(a) * larghezza, 0, -cos(a) * raggio)
 
 func centro() -> Vector3:
-	return Vector3(0, 0, 0.2)
+	return centro_c
 
-## mostra o nasconde la piazza (fondale, personaggi e nomi)
-func mostra(on: bool) -> void:
-	visible = on
-	for c in get_children():
-		if c is CanvasLayer:
-			c.visible = on
-	if cam:
-		cam.current = on
+## dove si mette chi è accusato: al centro, uno accanto all'altro
+func _al_centro(k: int) -> Vector3:
+	var off: float = [0.0, -1.0, 1.0, -2.0, 2.0][k % 5]
+	return centro_c + Vector3(off * 0.9, 0, 0.3)
 
-## una partita nuova: tutti in piazza come Villici
+func _panche() -> void:
+	for b in panche:
+		b.queue_free()
+	panche.clear()
+	if not modelli.has("panca"):
+		return
+	var modello: Node3D = modelli["panca"]
+	var bb := AABB()
+	var primo := true
+	for m in modello.find_children("*", "MeshInstance3D", true, false):
+		var ab: AABB = m.transform * m.mesh.get_aabb()
+		bb = ab if primo else bb.merge(ab)
+		primo = false
+	var k := 0
+	while k < n_gioc:
+		var a := posto(k, n_gioc)
+		var b := posto(k + 1, n_gioc) if k + 1 < n_gioc else a
+		var mezzo := (a + b) * 0.5
+		var fuori := (mezzo - centro_c)
+		fuori.y = 0
+		fuori = fuori.normalized()
+		var tang := (b - a) if k + 1 < n_gioc else Vector3(fuori.z, 0, -fuori.x)
+		tang.y = 0
+		tang = tang.normalized()
+		var lung := (a.distance_to(b) + 0.75) if k + 1 < n_gioc else 0.85
+		var nodo := Node3D.new()
+		add_child(nodo)
+		nodo.position = mezzo + fuori * DIETRO
+		nodo.rotation.y = atan2(-tang.z, tang.x)
+		var copia: Node3D = modello.duplicate()
+		nodo.add_child(copia)
+		copia.scale = Vector3(lung / maxf(bb.size.x, 0.01), 0.47 / maxf(bb.size.y, 0.01), 0.42 / maxf(bb.size.z, 0.01))
+		copia.position = -Vector3(bb.get_center().x * copia.scale.x, bb.position.y * copia.scale.y, bb.get_center().z * copia.scale.z)
+		panche.append(nodo)
+		k += 2
+
+# ------------------------------------------------------------------ una partita nuova: tutti seduti in piazza come Villici
 func nuova(n: int) -> void:
 	_dentro()
 	for id in attori.keys():
+		if attori[id].has("tag"):
+			attori[id]["tag"].queue_free()
 		attori[id]["nodo"].queue_free()
 	attori.clear()
 	stato.clear()
 	modello_att.clear()
+	_coda.clear()
+	_film_visti = 0
 	n_gioc = n
 	in_replay = false
+	in_scena = false
 	didascalia.text = ""
-	zoom = 1.0 if n <= 5 else (0.9 if n <= 9 else 0.84)
+	_geometria(n)
+	zoom = 1.0
 	yaw = 0.0
 	_aggiorna_camera()
+	_panche()
 	for i in n:
-		_metti(i, "villager")
-		fai(str(i), "fermo", 0.0)
+		_metti(i, modello_di("villager", i))
+		grigio(str(i), true)
+		fai(str(i), "seduto", 0.0)
 	_etichette()
 
 func _metti(i: int, modello: String) -> void:
 	var id := str(i)
 	var anim := ""
 	var pos_v := posto(i, n_gioc)
-	var rot := 0.0
+	var rot := NAN
+	var vecchi := {}
 	if attori.has(id):
 		if modello_att.get(id, "") == modello:
 			return
-		if attori[id].has("tag"):
-			attori[id]["tag"].queue_free()
 		var vecchio: Node3D = attori[id]["nodo"]
 		pos_v = vecchio.position
 		rot = vecchio.rotation.y
 		var ap: AnimationPlayer = attori[id]["ap"]
 		anim = ap.current_animation
+		vecchi = attori[id]
 		vecchio.queue_free()
 		attori.erase(id)
 	aggiungi(id, modello, pos_v, centro())
-	if attori[id].has("nodo") and rot != 0.0:
+	if not is_nan(rot):
 		attori[id]["nodo"].rotation.y = rot
+	for k in ["idle", "vel"]:
+		if vecchi.has(k):
+			attori[id][k] = vecchi[k]
+	if vecchi.get("grigio", false):
+		grigio(id, true)
 	modello_att[id] = modello
 	var sk: Skeleton3D = attori[id]["nodo"].find_children("*", "Skeleton3D", true, false)[0]
 	attori[id]["sk"] = sk
@@ -444,13 +606,16 @@ func _metti(i: int, modello: String) -> void:
 func _etichette() -> void:
 	if strato_nomi == null:
 		return
+	for c in strato_nomi.get_children():
+		if c != lampo and c != didascalia:
+			c.queue_free()
+	var sc := clampf(1.25 - 0.04 * n_gioc, 0.7, 1.0)
 	for id in attori:
-		if attori[id].has("tag"):
-			attori[id]["tag"].queue_free()
-			attori[id].erase("tag")
+		attori[id].erase("tag")
 		if etichetta_cb.is_valid():
 			var c: Control = etichetta_cb.call(int(id))
 			c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			c.scale = Vector2(sc, sc)
 			strato_nomi.add_child(c)
 			attori[id]["tag"] = c
 
@@ -459,6 +624,8 @@ func _process(_d: float) -> void:
 		return
 	for id in attori:
 		var a: Dictionary = attori[id]
+		if a.has("bersaglio") and a.has("mira"):
+			a["mira"].global_position = a["bersaglio"].call()
 		if not a.has("tag"):
 			continue
 		var c: Control = a["tag"]
@@ -471,43 +638,129 @@ func _process(_d: float) -> void:
 			continue
 		c.visible = true
 		var sp := cam.unproject_position(p)
-		c.position = sp - Vector2(c.size.x * 0.5, c.size.y)
+		c.position = sp - Vector2(c.size.x * c.scale.x * 0.5, c.size.y * c.scale.y)
 	for id in _parla_fino.keys():
 		if Time.get_ticks_msec() > int(_parla_fino[id]):
 			_parla_fino.erase(id)
-			if attori.has(id) and stato.get(id, "") == "fermo":
-				fai(id, "fermo", 0.5)
+			if attori.has(id) and not in_scena:
+				_torna_a_sedere(id)
 
-func _stato(id: String, anim: String, fusione := 0.4) -> void:
-	if stato.get(id, "") == anim:
+# ------------------------------------------------------------------ gesti: alzarsi, sedersi, indicare
+func alzati(id: String) -> void:
+	if not attori.has(id) or attori[id].get("a_terra", false):
 		return
-	stato[id] = anim
-	fai(id, anim, fusione)
+	if attori[id].get("seduto", false):
+		await fai_e_aspetta(id, "alza", 2.6)
+	fai(id, "fermo", 0.3)
 
-## qualcuno ha appena dichiarato: gesticola per qualche secondo
+func _torna_a_sedere(id: String) -> void:
+	if not attori.has(id) or attori[id].get("a_terra", false):
+		return
+	var casa := posto(int(id), n_gioc)
+	var n: Node3D = attori[id]["nodo"]
+	if n.position.distance_to(casa) > 0.15:
+		await cammina(id, casa, "cammina", 1.1)
+	await guarda(id, centro())
+	if not attori[id].get("seduto", false):
+		await fai_e_aspetta(id, "siede", 2.4)
+	fai(id, "seduto", 0.2)
+	stato[id] = "seduto"
+
+## punta il braccio destro verso un altro personaggio (o lo abbassa con verso = "")
+func indica(id: String, verso: String) -> void:
+	if not attori.has(id):
+		return
+	var a: Dictionary = attori[id]
+	var sk: Skeleton3D = a["sk"]
+	if not a.has("mira"):
+		var mira := Node3D.new()
+		add_child(mira)
+		a["mira"] = mira
+		var mods := []
+		for osso in ["mixamorig_RightArm", "mixamorig_RightForeArm"]:
+			var la := LookAtModifier3D.new()
+			la.bone_name = osso
+			la.forward_axis = SkeletonModifier3D.BONE_AXIS_PLUS_Y
+			la.relative = false
+			la.duration = 0.0
+			sk.add_child(la)
+			la.target_node = la.get_path_to(mira)
+			la.influence = 0.0
+			mods.append(la)
+		a["mods"] = mods
+	var tw := create_tween().set_parallel()
+	if verso != "" and attori.has(verso):
+		a["bersaglio"] = func(): return pos(verso) + Vector3(0, 1.25, 0)
+		a["mira"].global_position = a["bersaglio"].call()
+		for m in a["mods"]:
+			tw.tween_property(m, "influence", 1.0, 0.35)
+	else:
+		for m in a["mods"]:
+			tw.tween_property(m, "influence", 0.0, 0.35)
+	await tw.finished
+
+func _scuoti(forza := 0.25) -> void:
+	var base_y := yaw
+	for k in 8:
+		yaw = base_y + randf_range(-1, 1) * forza * 0.08 * (1.0 - k / 8.0)
+		_aggiorna_camera()
+		await get_tree().create_timer(0.04).timeout
+	yaw = base_y
+	_aggiorna_camera()
+
+func _flash() -> void:
+	if lampo == null:
+		return
+	lampo.color.a = 0.45
+	var tw := create_tween()
+	tw.tween_property(lampo, "color:a", 0.0, 0.6)
+
+## qualcuno ha appena dichiarato: si alza, parla gesticolando e poi torna a sedere
 func parla(i: int) -> void:
 	var id := str(i)
-	if in_replay or not attori.has(id) or stato.get(id, "") != "fermo":
+	if in_replay or in_scena or not attori.has(id) or stato.get(id, "") != "seduto":
 		return
+	stato[id] = "parla"
+	await alzati(id)
 	fai(id, "parla" if randf() < 0.6 else "litiga", 0.3)
 	_parla_fino[id] = Time.get_ticks_msec() + 4500
 
 const FONDO_FASE := {"sala": "festa", "rivela": "rivelazione", "notte": "notte", "alba": "alba", "giorno": "giorno",
 	"voto": "tramonto", "ballottaggio": "tramonto"}
 
+func _vivo(m, i: int) -> bool:
+	var S: Dictionary = m.S
+	if m is Classico:
+		return bool(S["g"][i].get("vivo", true))
+	return not (S["fase"] == "fine" and i in S.get("morti", []))
+
 ## allinea la piazza a quello che è pubblico nella partita: chi ha dichiarato cosa, chi è morto, i voti
 func sincronizza(m) -> void:
+	_ultimo_m = m
 	if in_replay:
 		return
 	var S: Dictionary = m.S
 	var f: String = S["fase"]
 	var classico: bool = m is Classico
-	if f == "fine":
-		var lupi_vincono: bool = "lupi" in S["esito"].get("squadre", []) and not "villaggio" in S["esito"].get("squadre", [])
-		imposta_fondale("luna_rossa" if lupi_vincono else "festa", 2.0)
-	else:
-		imposta_fondale(FONDO_FASE.get(f, "giorno"), 2.0)
+	if not in_scena:
+		if f == "fine":
+			var lupi_vincono: bool = "lupi" in S["esito"].get("squadre", []) and not "villaggio" in S["esito"].get("squadre", [])
+			imposta_fondale("luna_rossa" if lupi_vincono else "festa", 2.0)
+		else:
+			imposta_fondale(FONDO_FASE.get(f, "giorno"), 2.0)
 	if not pronta or attori.is_empty():
+		return
+	# le scene pubbliche nuove (accuse, ballottaggi, voti, morti): si recitano una dopo l'altra
+	var film: Array = S.get("film", [])
+	while _film_visti < film.size():
+		var e: Dictionary = film[_film_visti]
+		_film_visti += 1
+		if str(e["t"]) in ["sospetti", "ballottaggio", "voti", "voto_finale", "muore", "spara"]:
+			_coda.append(e)
+	if not _coda.is_empty() and not in_scena:
+		_regia(m)
+		return
+	if in_scena:
 		return
 	var cambiati := false
 	for i in S["n"]:
@@ -521,33 +774,204 @@ func sincronizza(m) -> void:
 			r = m.ruolo_di(i)
 		elif S["dich"].has(id) and str(S["dich"][id].get("r", "")) != "":
 			r = str(S["dich"][id]["r"])
-		var mod := modello_di(r)
+		var mod := modello_di(r, i)
 		if modello_att.get(id, "") != mod:
 			_metti(i, mod)
-			stato.erase(id)
 			cambiati = true
-		var vivo: bool = bool(g.get("vivo", true)) if classico else not (f == "fine" and i in S.get("morti", []))
-		var anim := "fermo"
-		if not vivo:
-			anim = "muore"
-		elif f == "notte" or f == "rivela":
-			anim = "sonnecchia" if f == "notte" else "fermo"
-		elif classico:
-			var v: Dictionary = S["voto"]
-			if f in ["voto", "giorno"] and int(v.get("b", -1)) == i and v.get("aperto", false):
-				anim = "paura"
-			elif f == "ballottaggio" and i in S["sospetti"]:
-				anim = "paura"
-			elif v.has("voti") and not v.get("aperto", false) and v["voti"].has(id) and f == "voto":
-				var x = v["voti"][id]
-				anim = ("mano_su" if x else "no_dito") if typeof(x) == TYPE_BOOL else "mano_su"
-		elif f == "fine" and S["voti"].has(id):
-			anim = "mano_su"
-		if f == "fine" and vivo:
-			guarda(id, pos(str(S["voti"][id])) if (not classico and S["voti"].has(id) and int(S["voti"][id]) >= 0 and int(S["voti"][id]) < S["n"]) else centro())
-		_stato(id, anim)
+		var dichiarato: bool = S["dich"].has(id) and str(S["dich"][id].get("r", "")) != ""
+		grigio(id, not (f == "fine" or dichiarato or (classico and bool(g.get("svelato", false)))))
+		if not _vivo(m, i):
+			if not attori[id].get("a_terra", false):
+				fai(id, "muore", 0.3)
+			continue
+		var voglio := "sonnecchia_seduto" if f == "notte" else "seduto"
+		if f == "fine" and i in S["esito"].get("vincitori", []):
+			voglio = "trionfo"
+		if stato.get(id, "") == "parla":
+			continue
+		if stato.get(id, "") != voglio:
+			if voglio == "trionfo":
+				stato[id] = voglio
+				_esulta(id)
+			elif attori[id]["nodo"].position.distance_to(posto(i, n_gioc)) > 0.15 or not attori[id].get("seduto", false):
+				stato[id] = voglio
+				_torna_e(id, voglio)
+			else:
+				stato[id] = voglio
+				fai(id, voglio, 0.8)
 	if cambiati:
 		_etichette()
+
+func _esulta(id: String) -> void:
+	await alzati(id)
+	fai(id, "trionfo", 0.3)
+
+func _torna_e(id: String, anim: String) -> void:
+	await _torna_a_sedere(id)
+	fai(id, anim, 0.8)
+
+func _regia(m) -> void:
+	in_scena = true
+	while not _coda.is_empty():
+		var e: Dictionary = _coda.pop_front()
+		await _recita(e, m, {})
+	in_scena = false
+	stato.clear()
+	if _ultimo_m != null:
+		sincronizza(_ultimo_m)
+
+# ------------------------------------------------------------------ le scene del villaggio (in diretta e nel replay)
+## gruppi: [[accusato, [accusatori...]], ...] dal più votato. Per ognuno: gli accusatori si alzano e lo indicano,
+## lui si alza e va al centro della piazza a testa bassa; poi tocca al gruppo dopo.
+func _scena_accuse(gruppi: Array, morti: Dictionary) -> void:
+	var k := 0
+	for gr in gruppi:
+		var b := str(gr[0])
+		var acc: Array = gr[1].filter(func(x): return not morti.has(int(x)) and str(x) != b)
+		for a in acc:
+			_alza_e_indica(str(a), b)
+		await get_tree().create_timer(1.6).timeout
+		await alzati(b)
+		await cammina(b, _al_centro(k), "abbattuto", 0.55)
+		var verso := _al_centro(k) + Vector3(0, 0, 3)
+		await guarda(b, verso)
+		fai(b, "fermo", 0.3)
+		for a in acc:
+			indica(str(a), "")
+		for a in acc:
+			_torna_a_sedere(str(a))
+		await get_tree().create_timer(0.8).timeout
+		k += 1
+
+func _alza_e_indica(a: String, b: String) -> void:
+	await alzati(a)
+	await guarda(a, pos(b))
+	indica(a, b)
+
+## ballottaggio: ogni accusato fa un passo avanti e chi lo vuole linciare alza la mano; poi tocca all'altro
+func _scena_mani(sosp: Array, voti: Dictionary, morti: Dictionary) -> void:
+	for s in sosp:
+		var b := str(s)
+		var p0 := pos(b)
+		await cammina(b, p0 + Vector3(0, 0, 0.6), "cammina", 0.8)
+		fai(b, "paura", 0.3)
+		var chi := []
+		for k in voti:
+			if int(voti[k]) == int(s) and not morti.has(int(k)):
+				chi.append(str(k))
+		for c in chi:
+			_alza_mano(c, b)
+		await get_tree().create_timer(2.8 if chi.size() > 0 else 1.5).timeout
+		for c in chi:
+			_torna_a_sedere(c)
+		await cammina(b, p0, "cammina", 0.8)
+		await guarda(b, p0 + Vector3(0, 0, 3))
+		fai(b, "abbattuto", 0.3)
+
+func _alza_mano(c: String, b: String) -> void:
+	await alzati(c)
+	await guarda(c, pos(b))
+	fai(c, "mano_su", 0.3)
+
+func _gruppi(voti: Dictionary, solo: Array = []) -> Array:
+	var per := {}
+	for k in voti:
+		var t := int(voti[k])
+		if t < 0:
+			continue
+		if solo.size() > 0 and not t in solo:
+			continue
+		if not per.has(t):
+			per[t] = []
+		per[t].append(int(k))
+	var ord := per.keys()
+	ord.sort_custom(func(x, y): return per[x].size() > per[y].size())
+	var out := []
+	for t in ord:
+		out.append([t, per[t]])
+	return out
+
+func _muori(b: String, morti: Dictionary) -> void:
+	if morti.has(int(b)):
+		return
+	morti[int(b)] = true
+	await fai_e_aspetta(b, "muore")
+
+## recita un evento del film; morti tiene chi è già a terra
+func _recita(e: Dictionary, m, morti: Dictionary) -> void:
+	var t: String = e["t"]
+	match t:
+		"sospetti":
+			imposta_fondale("tramonto", 1.2)
+			var sosp: Array = e["sosp"]
+			var gr := _gruppi(e["v"], sosp)
+			for s in sosp:
+				var c := false
+				for g in gr:
+					c = c or int(g[0]) == int(s)
+				if not c:
+					gr.append([s, []])
+			await _scena_accuse(gr, morti)
+		"ballottaggio":
+			imposta_fondale("tramonto", 1.2)
+			await _scena_mani(e["sosp"], e["v"], morti)
+			var b := str(e["b"])
+			await get_tree().create_timer(0.6).timeout
+			await _muori(b, morti)
+			for s in e["sosp"]:
+				if str(s) != b:
+					_torna_a_sedere(str(s))
+			await get_tree().create_timer(1.0).timeout
+		"voti":
+			imposta_fondale("tramonto", 1.2)
+			var a := int(e.get("a", -1))
+			var b := int(e["b"])
+			await _scena_accuse([[b, [a] if a >= 0 else []]], morti)
+			fai(str(b), "paura", 0.3)
+			var v: Dictionary = e["v"]
+			for k in v:
+				if v[k] and not morti.has(int(k)) and int(k) != b:
+					_alza_mano(str(k), str(b))
+			await get_tree().create_timer(3.0).timeout
+			for k in v:
+				if v[k] and int(k) != b:
+					_torna_a_sedere(str(k))
+			await get_tree().create_timer(0.5).timeout
+			# chi non viene giustiziato torna al suo posto (se muore, arriva subito l'evento "muore")
+			if not _prossimo_muore(m, e, b):
+				await _torna_a_sedere(str(b))
+		"voto_finale":
+			imposta_fondale("tramonto", 1.2)
+			var v: Dictionary = e["v"]
+			var gr := _gruppi(v)
+			await _scena_accuse(gr, morti)
+			var sosp := []
+			for g in gr:
+				sosp.append(g[0])
+			await _scena_mani(sosp, v, morti)
+			for b in e.get("morti", []):
+				await _muori(str(b), morti)
+			for s in sosp:
+				if not int(s) in e.get("morti", []):
+					_torna_a_sedere(str(s))
+			await get_tree().create_timer(1.2).timeout
+		"muore":
+			await _muori(str(e["b"]), morti)
+		"spara":
+			var a := str(e["a"])
+			var b := str(e["b"])
+			await guarda(a, pos(b))
+			await indica(a, b)
+			_flash()
+			_scuoti(0.6)
+			await get_tree().create_timer(0.8).timeout
+			indica(a, "")
+			await _muori(b, morti)
+
+func _prossimo_muore(m, e: Dictionary, b: int) -> bool:
+	var film: Array = m.S.get("film", [])
+	var k := film.find(e)
+	return k >= 0 and k + 1 < film.size() and str(film[k + 1]["t"]) == "muore" and int(film[k + 1]["b"]) == b
 
 func aggiorna_etichette() -> void:
 	_etichette()
@@ -555,8 +979,7 @@ func aggiorna_etichette() -> void:
 # ------------------------------------------------------------------ il replay: la partita rifatta dai personaggi veri
 func _visita(id: String, verso_id: String, anim_la := "fermo", sosta := 0.8) -> void:
 	var casa_p: Vector3 = posto(int(id), n_gioc)
-	fai(id, "fermo", 0.4)
-	await get_tree().create_timer(0.4).timeout
+	await alzati(id)
 	var meta: Vector3 = centro() if verso_id == "-1" else pos(verso_id)
 	var dir := (casa_p - meta)
 	dir.y = 0
@@ -568,26 +991,87 @@ func _visita(id: String, verso_id: String, anim_la := "fermo", sosta := 0.8) -> 
 	await get_tree().create_timer(sosta).timeout
 
 func _a_casa(id: String) -> void:
-	await cammina(id, posto(int(id), n_gioc), "furtivo", 1.2)
-	await guarda(id, centro())
-	fai(id, "sonnecchia", 0.6)
+	await _torna_a_sedere(id)
+	fai(id, "sonnecchia_seduto", 0.6)
+
+## l'attacco dei Lupi: il primo corre verso la vittima, ulula e le salta addosso; lei viene travolta
+func _attacco(e: Dictionary, morti: Dictionary) -> void:
+	var b := str(e["b"])
+	var l: Array = e.get("l", [])
+	imposta_fondale("luna_rossa", 1.0)
+	var capo := ""
+	for x in l:
+		if not morti.has(int(x)):
+			capo = str(x)
+			break
+	var esito := str(e.get("esito", ""))
+	if capo != "":
+		var altri := l.filter(func(x): return str(x) != capo and not morti.has(int(x)))
+		await alzati(capo)
+		for x in altri:
+			alzati(str(x))
+		var vp := pos(b)
+		var dir := pos(capo) - vp
+		dir.y = 0
+		dir = dir.normalized()
+		await cammina(capo, vp + dir * 2.2, "furtivo", 1.0)
+		await guarda(capo, vp)
+		await fai_e_aspetta(capo, "ululato")
+		# la vittima si sveglia di soprassalto
+		fai(b, "paura", 0.2)
+		_guarda(attori[b]["nodo"], pos(capo))
+		await cammina(capo, vp + dir * 1.2, "corre", 4.0)
+		fai(capo, "assalto", 0.1)
+		var tw := create_tween()
+		tw.tween_property(attori[capo]["nodo"], "position", vp + dir * 0.45, 0.5)
+		await get_tree().create_timer(0.45).timeout
+		_flash()
+		_scuoti()
+		if esito == "morto":
+			morti[int(b)] = true
+			_guarda(attori[b]["nodo"], pos(capo))
+			fai(b, "atterrato", 0.1)
+		else:
+			fai(b, "paura", 0.2)
+		await get_tree().create_timer(1.4).timeout
+		await fai_e_aspetta(capo, "trionfo", 1.4)
+		_a_casa(capo)
+		for x in altri:
+			_a_casa(str(x))
+		await get_tree().create_timer(1.2).timeout
+	elif esito == "morto":
+		morti[int(b)] = true
+		fai(b, "atterrato", 0.1)
+	if esito != "morto":
+		await get_tree().create_timer(1.0).timeout
+		fai(b, "sonnecchia_seduto", 0.6)
+	if esito == "maledetto":
+		_metti(int(b), "werewolf")
+		_etichette()
+	imposta_fondale("notte", 1.0)
 
 func replay(m) -> void:
 	if not pronta:
 		return
 	in_replay = true
+	in_scena = false
+	_coda.clear()
 	var S: Dictionary = m.S
 	var classico: bool = m is Classico
 	var n: int = S["n"]
 	n_gioc = n
-	# all'inizio ognuno ha il suo personaggio vero (quello della carta ricevuta)
+	_geometria(n)
+	_aggiorna_camera()
+	# all'inizio ognuno ha il suo personaggio vero (quello della carta ricevuta), seduto al suo posto
 	for i in n:
 		var r: String = str(S["g"][i]["iniz"]["r"]) if not classico else str(S["g"][i]["iniz"])
-		_metti(i, modello_di(r))
+		_metti(i, modello_di(r, i))
 		var nodo: Node3D = attori[str(i)]["nodo"]
 		nodo.position = posto(i, n)
 		_guarda(nodo, centro())
-		fai(str(i), "sonnecchia", 0.0)
+		indica(str(i), "")
+		grigio(str(i), false)
+		fai(str(i), "sonnecchia_seduto", 0.0)
 	_etichette()
 	var morti := {}
 	didascalia.text = "La partita, com'è andata davvero"
@@ -607,21 +1091,21 @@ func replay(m) -> void:
 				imposta_fondale("notte", 1.5)
 				for i in n:
 					if not morti.has(i):
-						fai(str(i), "sonnecchia", 0.8)
-				await get_tree().create_timer(1.8).timeout
+						_a_casa(str(i))
+				await get_tree().create_timer(2.5).timeout
 			"giorno":
 				imposta_fondale("alba", 1.2)
 				await get_tree().create_timer(1.2).timeout
 				imposta_fondale("giorno", 1.2)
 				for i in n:
 					if not morti.has(i):
-						fai(str(i), "fermo", 0.8)
+						fai(str(i), "seduto", 0.8)
 				await get_tree().create_timer(1.6).timeout
 			"lupi":
 				imposta_fondale("luna_rossa", 1.0)
 				for p in e["l"]:
-					fai(str(p), "fermo", 0.5)
-				await get_tree().create_timer(0.8).timeout
+					alzati(str(p))
+				await get_tree().create_timer(1.4).timeout
 				for p in e["l"]:
 					var altri: Array = e["l"].filter(func(x): return x != p)
 					if altri.size() > 0:
@@ -630,18 +1114,22 @@ func replay(m) -> void:
 					fai(str(p), "ululato", 0.3)
 				await get_tree().create_timer(2.2).timeout
 				for p in e["l"]:
-					await guarda(str(p), centro())
-					fai(str(p), "sonnecchia", 0.6)
+					_a_casa(str(p))
+				await get_tree().create_timer(2.0).timeout
 				imposta_fondale("notte", 1.0)
 			"guarda", "visita", "sveglia", "protegge":
 				var a := str(e["a"])
 				imposta_fondale("magia", 1.0)
 				if t == "sveglia":
-					fai(a, "fermo", 0.5)
-					await get_tree().create_timer(2.0).timeout
-					fai(a, "sonnecchia", 0.6)
+					await alzati(a)
+					await get_tree().create_timer(1.5).timeout
+					await _a_casa(a)
 				else:
 					await _visita(a, str(e["b"]), "mano_su" if t == "protegge" else "fermo", 1.2)
+					if t == "guarda" and str(e["b"]) != "-1":
+						await indica(a, str(e["b"]))
+						await get_tree().create_timer(0.8).timeout
+						indica(a, "")
 					await _a_casa(a)
 				imposta_fondale("notte", 1.0)
 			"ruba":
@@ -658,86 +1146,13 @@ func replay(m) -> void:
 				await _a_casa(a)
 				imposta_fondale("notte", 1.0)
 			"attacco":
-				var b := str(e["b"])
-				var l: Array = e.get("l", [])
-				imposta_fondale("luna_rossa", 1.0)
-				var capo := str(l[0]) if l.size() > 0 else ""
-				if capo != "":
-					await _visita(capo, b, "ululato", 1.8)
-					fai(capo, "balzo", 0.2)
-					await get_tree().create_timer(0.4).timeout
-				if str(e.get("esito", "")) == "morto":
-					pass  # muore subito dopo, con l'evento "muore"
-				else:
-					fai(b, "paura", 0.3)
-					await get_tree().create_timer(2.0).timeout
-					fai(b, "sonnecchia", 0.6)
-				if capo != "":
-					await _a_casa(capo)
-				if str(e.get("esito", "")) == "maledetto":
-					_metti(int(b), "werewolf")
-					_etichette()
-				imposta_fondale("notte", 1.0)
-			"muore":
-				var b := int(e["b"])
-				if not morti.has(b):
-					morti[b] = true
-					await fai_e_aspetta(str(b), "muore")
-			"spara":
-				var a := str(e["a"])
-				var b := str(e["b"])
-				fai(a, "fermo", 0.2)
-				await guarda(a, pos(b))
-				fai(a, "no_dito", 0.3)
-				await get_tree().create_timer(1.2).timeout
-			"voti":
-				imposta_fondale("tramonto", 1.2)
-				var v: Dictionary = e["v"]
-				var b := int(e.get("b", -1))
-				if b >= 0:
-					fai(str(b), "paura", 0.3)
-				for k in v:
-					var x = v[k]
-					var chi := str(k)
-					if morti.has(int(k)):
-						continue
-					if typeof(x) == TYPE_BOOL:
-						if b >= 0:
-							guarda(chi, pos(str(b)))
-						fai(chi, "mano_su" if x else "no_dito", 0.3)
-					else:
-						guarda(chi, pos(str(int(x))))
-						fai(chi, "mano_su", 0.3)
-					await get_tree().create_timer(0.12).timeout
-				await get_tree().create_timer(2.5).timeout
-				for i in n:
-					if not morti.has(i):
-						fai(str(i), "fermo", 0.6)
-	# One Night: il giorno, il voto e chi muore vengono dal risultato finale
+				await _attacco(e, morti)
+			_:
+				await _recita(e, m, morti)
+	# le carte finali: chi è stato scambiato cambia personaggio
 	if not classico:
-		imposta_fondale("alba", 1.2)
-		didascalia.text = "Al mattino si discute"
-		await get_tree().create_timer(1.2).timeout
-		imposta_fondale("giorno", 1.2)
 		for i in n:
-			fai(str(i), "fermo", 0.8)
-		await get_tree().create_timer(2.0).timeout
-		imposta_fondale("tramonto", 1.2)
-		didascalia.text = "Il voto"
-		for k in S["voti"]:
-			var t := int(S["voti"][k])
-			if t >= 0 and t < n:
-				guarda(str(k), pos(str(t)))
-			fai(str(k), "mano_su", 0.3)
-			await get_tree().create_timer(0.15).timeout
-		await get_tree().create_timer(2.5).timeout
-		for p in S.get("morti", []):
-			didascalia.text = "%s viene ucciso" % m.nome(int(p))
-			await fai_e_aspetta(str(p), "muore")
-			morti[int(p)] = true
-		# le carte finali: chi è stato scambiato cambia personaggio
-		for i in n:
-			var rf := modello_di(m.ruolo_finale(i))
+			var rf := modello_di(m.ruolo_finale(i), i)
 			if rf != modello_att.get(str(i), ""):
 				_metti(i, rf)
 		_etichette()
@@ -746,64 +1161,48 @@ func replay(m) -> void:
 	imposta_fondale("luna_rossa" if lupi_vincono else "festa", 2.0)
 	for p in S["esito"].get("vincitori", []):
 		if not morti.has(int(p)):
-			fai(str(p), "mano_su", 0.3)
-	await get_tree().create_timer(4.0).timeout
+			_esulta(str(p))
+	await get_tree().create_timer(5.0).timeout
 	didascalia.text = ""
 	in_replay = false
 	stato.clear()
+	_film_visti = S.get("film", []).size()
 
-# ------------------------------------------------------------------ prova (?piazza3d): i ruoli base raccontano una notte e un giorno
-var casa := {}
-
+# ------------------------------------------------------------------ prova (?piazza3d): tutti i personaggi in piazza
 func prova() -> void:
-	await prepara(BASE)
-	zoom = 0.9
+	await prepara(MODELLI)
+	var nomi := BASE + ["villager_contadina", "villager_anziano", "villager_fornaia", "villager_ragazzo"]
+	_dentro()
+	n_gioc = nomi.size()
+	_geometria(n_gioc)
 	_aggiorna_camera()
-	n_gioc = BASE.size()
-	for k in BASE.size():
-		var p := posto(k, BASE.size())
-		aggiungi(BASE[k], BASE[k], p, centro())
-		casa[BASE[k]] = p
-	var c := centro()
+	_panche()
+	for k in nomi.size():
+		aggiungi(str(k), nomi[k], posto(k, n_gioc), centro())
+		modello_att[str(k)] = nomi[k]
+		var sk: Skeleton3D = attori[str(k)]["nodo"].find_children("*", "Skeleton3D", true, false)[0]
+		attori[str(k)]["sk"] = sk
+		attori[str(k)]["testa"] = sk.find_bone("mixamorig_HeadTop_End")
+		fai(str(k), "seduto", 0.0)
+	var lupo := "1"
+	var vitt := "0"
 	while true:
 		imposta_fondale("notte", 1.5)
-		await get_tree().create_timer(1.5).timeout
 		for id in attori:
-			fai(id, "sonnecchia", 0.8)
-		await get_tree().create_timer(2.0).timeout
-		imposta_fondale("luna_rossa", 1.2)
-		fai("werewolf", "fermo", 0.6)
-		await get_tree().create_timer(0.8).timeout
-		await cammina("werewolf", casa["villager"] + Vector3(0.8, 0, 0.5), "furtivo", 0.8)
-		await guarda("werewolf", pos("villager"))
-		await fai_e_aspetta("werewolf", "ululato")
-		fai("werewolf", "balzo")
-		await get_tree().create_timer(0.35).timeout
-		await fai_e_aspetta("villager", "muore")
-		await cammina("werewolf", casa["werewolf"], "furtivo", 1.0)
-		await guarda("werewolf", c)
-		fai("werewolf", "sonnecchia", 0.8)
+			fai(id, "sonnecchia_seduto", 0.8)
+		await get_tree().create_timer(2.5).timeout
+		await _attacco({"b": vitt, "l": [int(lupo)], "esito": "morto"}, {})
 		imposta_fondale("alba", 2.0)
 		await get_tree().create_timer(2.0).timeout
 		imposta_fondale("giorno", 1.5)
 		for id in attori:
-			if id != "villager":
-				fai(id, "fermo", 0.8)
-		await get_tree().create_timer(1.0).timeout
-		await guarda("seer", pos("werewolf"))
-		fai("seer", "litiga")
-		await guarda("werewolf", pos("seer"))
-		fai("werewolf", "no_dito")
-		await get_tree().create_timer(4.0).timeout
-		imposta_fondale("tramonto", 1.5)
-		for id in attori:
-			if id in ["villager", "werewolf"]:
-				continue
-			fai(id, "mano_su")
-		await get_tree().create_timer(1.5).timeout
-		await fai_e_aspetta("werewolf", "muore")
+			if id != vitt:
+				fai(id, "seduto", 0.8)
 		await get_tree().create_timer(2.0).timeout
+		await _recita({"t": "sospetti", "v": {"2": 1, "3": 1, "4": 1, "5": 6, "7": 6}, "sosp": [1, 6]}, null, {vitt.to_int(): true})
+		await _recita({"t": "ballottaggio", "v": {"2": 1, "3": 1, "4": 6, "7": 1, "8": 1, "9": 6}, "sosp": [1, 6], "b": 1}, null, {vitt.to_int(): true})
+		await get_tree().create_timer(3.0).timeout
 		for id in attori:
-			fai(id, "fermo", 0.0)
-			attori[id]["nodo"].position = casa[id]
-			_guarda(attori[id]["nodo"], c)
+			attori[id]["nodo"].position = posto(int(id), n_gioc)
+			_guarda(attori[id]["nodo"], centro())
+			fai(id, "seduto", 0.0)

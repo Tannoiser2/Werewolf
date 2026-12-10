@@ -339,7 +339,10 @@ func _process(dt: float) -> void:
 		_giorno(dt)
 	# le dichiarazioni compaiono in grande una alla volta
 	if _annuncio_t > 0.0:
+		var prima := _annuncio_t
 		_annuncio_t -= dt
+		if prima > 0.45 and _annuncio_t <= 0.45 and vista_3d():
+			vista.chiudi_annuncio()
 		if _annuncio_t <= 0.0:
 			annuncio = {}
 			vista.ridisegna()
@@ -575,7 +578,7 @@ func attiva_3d(on: bool) -> void:
 		get_tree().root.add_child.call_deferred(piazza)
 		await piazza.ready
 		piazza.mostra(false)
-		piazza.prepara(Piazza3D.BASE)
+		piazza.prepara(Piazza3D.MODELLI)
 	if piazza != null:
 		if on and motore != null and schermo == "tavolo":
 			await _avvia_piazza(motore.S["n"])
@@ -587,7 +590,7 @@ func _avvia_piazza(n: int) -> void:
 	if piazza == null:
 		return
 	piazza.mostra(true)
-	await piazza.prepara(Piazza3D.BASE)
+	await piazza.prepara(Piazza3D.MODELLI)
 	if motore == null:
 		return
 	piazza.nuova(n)
@@ -597,7 +600,9 @@ func _avvia_piazza(n: int) -> void:
 ## a fine partita: i personaggi veri rifanno tutta la storia
 func rivedi() -> void:
 	if vista_3d() and not piazza.pronta:
-		await piazza.prepara(Piazza3D.BASE)
+		await piazza.prepara(Piazza3D.MODELLI)
+	while vista_3d() and piazza.in_scena:
+		await get_tree().create_timer(0.3).timeout
 	if vista_3d() and not piazza.in_replay:
 		piazza.replay(motore)
 		vista.ridisegna()

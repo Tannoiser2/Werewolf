@@ -279,6 +279,7 @@ func partita() -> void:
 	# 3. il giorno: si discute finché il tavolo non apre il voto
 	S["fase"] = "giorno"
 	S["passo"] = ""
+	_film({"t": "giorno", "n": 1}, "Si fa giorno")
 	evento.emit({"t": "scena", "scena": "giorno"})
 	_narra("Si fa giorno", "Svegliatevi tutti! Chi è il Lupo Mannaro? Discutete: dal telefono potete dichiarare il vostro ruolo e quello che avete scoperto.", "giorno")
 	_diario("È giorno: si discute.")
@@ -369,6 +370,7 @@ func frase_info(x: Dictionary) -> String:
 # ------------------------------------------------------------------ la notte
 func _notte() -> void:
 	S["fase"] = "notte"
+	_film({"t": "notte", "n": 1}, "La notte")
 	evento.emit({"t": "scena", "scena": "notte"})
 	_narra("Cala la notte", "Tutti chiudono gli occhi. Quando il Narratore chiama il vostro ruolo, guardate il telefono.", "notte")
 	await attendi.call(4.0)
@@ -845,6 +847,10 @@ func _esito() -> void:
 		for p in conta:
 			if int(conta[p]) == max_v and not p in protetti:
 				morti.append(int(p))
+	var vf := {}
+	for k2 in S["voti"]:
+		vf[k2] = int(S["voti"][k2])
+	_film({"t": "voto_finale", "v": vf, "morti": morti.duplicate()}, "Il voto")
 	# il Cacciatore porta con sé chi ha votato
 	var k := 0
 	while k < morti.size():
