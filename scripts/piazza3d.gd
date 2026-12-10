@@ -76,6 +76,7 @@ func _ready() -> void:
 	cam.fov = 42
 	add_child(cam)
 	_aggiorna_camera()
+	get_viewport().size_changed.connect(_aggiorna_camera)
 
 ## scarica (sul web) o legge (in Godot) un file degli asset 3D: non stanno nel pacchetto del gioco
 func _scarica(rel: String) -> PackedByteArray:
@@ -280,6 +281,11 @@ func pos(id: String) -> Vector3:
 # ------------------------------------------------------------------ camera: trascina per girare, pizzica o rotella per lo zoom
 func _aggiorna_camera() -> void:
 	var r := 5.4 / zoom
+	# su schermi più stretti del 16:9 (iPad, telefono in verticale) ci si allontana per tenere tutti dentro
+	var vs := get_viewport().get_visible_rect().size if is_inside_tree() else Vector2(16, 9)
+	var aspetto := vs.x / maxf(vs.y, 1.0)
+	if aspetto < 16.0 / 9.0:
+		r *= (16.0 / 9.0) / maxf(aspetto, 0.5)
 	var c := Vector3(0, 0.95, 0)
 	cam.position = c + Vector3(sin(yaw) * r, 0.75, cos(yaw) * r)
 	cam.look_at(c + Vector3(0, 0.15, 0))
