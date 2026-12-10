@@ -22,7 +22,7 @@ const LARG = Number(process.env.LARG || 1920), ALT = Number(process.env.ALT || 1
 for (const [sez, pag] of [['tutorial', 0], ['tutorial', 4], ['regole', 0], ['ruoli', 0], ['notte', 0], ['artefatti', 0]]) {
   const p = await browser.newPage();
   await p.setViewportSize({ width: LARG, height: ALT });
-  await p.goto(`http://localhost:8766/index.html?rete=locale&auto=1&noschermo&muto=1&aiuto=${sez}&pag=${pag}`);
+  await p.goto(`http://localhost:8766/index.html?rete=locale&auto=1&noschermo&muto=1&aiuto=${sez}&pag=${pag}${process.env.MAZZO ? "&mazzo=" + process.env.MAZZO : ""}`);
   await p.waitForTimeout(14000);
   await p.screenshot({ path: `${out}/${sez}_${pag}_${LARG}.png` });
   await p.close();

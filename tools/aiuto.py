@@ -87,7 +87,49 @@ DETTAGLI = {
  "dream_wolf": "Non si sveglia: non sa chi sono gli altri Lupi. Il Servitore lo vede.",
 }
 
+# ------------------------------------------------------------------ versione classica a più notti
+TUTORIAL_CLASSICO = [
+ ("werewolf", "Il classico a più notti",
+  "Nella versione classica si gioca come nel Lupus in Tabula di una volta: ogni notte i Lupi Mannari sbranano qualcuno, ogni giorno il villaggio discute e manda a morte un sospettato. "
+  "Chi muore è fuori dalla partita (in Lupus in Tabula diventa un fantasma che non parla). Si va avanti finché i Lupi sono tutti morti, e vince il Villaggio, o finché i Lupi sono tanti quanti gli altri, e vincono loro."),
+ ("seer", "La TV, i telefoni e il Narratore",
+  "Il Narratore è il computer: di notte chiama i ruoli uno alla volta (anche quelli già morti, per non tradirli) e i telefoni di chi deve agire vibrano. "
+  "La TV mostra il villaggio: chi è vivo, chi è morto, cosa ha detto ciascuno, i voti. Nella sala scegli il regolamento: Ultimate Werewolf oppure Lupus in Tabula."),
+ ("bodyguard", "La notte",
+  "La prima notte i Lupi si riconoscono soltanto (e i Massoni, il Servitore). Dalla seconda notte scelgono una vittima: se sono in più, vince la scelta più votata dal branco. "
+  "La Guardia del Corpo protegge, la Veggente controlla, la Strega può salvare o avvelenare. All'alba il Narratore annuncia chi è morto."),
+ ("hunter", "Il giorno con Ultimate Werewolf",
+  "Si discute a voce. Dalla scheda VILLAGGIO del telefono puoi accusare un giocatore: tutti i vivi votano subito SÌ o NO. Se i SÌ sono più della metà dei vivi, l'accusato viene giustiziato e la sua carta si scopre; il giorno finisce. "
+  "Ognuno può accusare una volta al giorno e ognuno può essere accusato una volta. Se nessuno viene giustiziato prima della fine del tempo, cala la notte."),
+ ("lt_veggente", "Il giorno con Lupus in Tabula",
+  "Si discute a voce. Alla fine del tempo tutti, anche i fantasmi, indicano sul telefono il loro sospettato: i due più votati (più quello scelto dal Gufo) vanno al ballottaggio. "
+  "Possono difendersi, poi votano i vivi che non sono sospettati: chi prende più voti viene linciato. In Lupus in Tabula le carte dei morti non si scoprono: il Medium ti dirà se il linciato era un Lupo."),
+ ("villager", "Dichiarare e accusare",
+  "Nella scheda DICHIARA del telefono puoi dire chi sei e cosa hai scoperto (\"Ho controllato Marco: è un Lupo!\", \"Stanotte ho protetto Anna\", \"Sospetto di Luca\"). Puoi mentire: i Lupi lo fanno. "
+  "La dichiarazione compare in grande sulla TV e il Narratore la legge; i giocatori finti ne tengono conto, e ricordano anche come ha votato ciascuno."),
+]
+REGOLE_CLASSICO = {
+ "ultimate": [
+  ("Lo scopo", ["Villaggio: eliminare tutti i Lupi Mannari.", "Lupi Mannari: diventare tanti quanti gli altri giocatori vivi.", "Conciatore: farsi uccidere (gli altri continuano)."]),
+  ("La notte", ["La prima notte i Lupi si riconoscono e non cacciano.", "Dalla seconda notte il branco sceglie una vittima (vince la scelta più votata).", "Ordine: Massoni e Servitore (solo la prima notte), Guardia del Corpo, Lupi, Strega, Veggente, Veggente dell'Aura, Investigatore."]),
+  ("Il giorno", ["Si discute; chiunque può accusare un giocatore dal telefono.", "Votano tutti i vivi: servono più della metà dei vivi per giustiziare.", "Una sola esecuzione al giorno; la carta del giustiziato si scopre."]),
+  ("I morti", ["Chi muore scopre la carta e non parla più.", "Il Cacciatore che muore spara a un giocatore.", "Se muore la Veggente, l'Apprendista diventa Veggente."]),
+  ("Ruoli speciali", ["Maledetto: se i Lupi lo attaccano diventa Lupo invece di morire.", "Principe: la prima esecuzione non lo uccide.", "Scemo del Villaggio: vota sempre SÌ."]),
+  ("Bilanciamento", ["Un Lupo fino a 8 giocatori, due fino a 11, tre da 12.", "Il mazzo consigliato aggiunge i ruoli speciali secondo il numero di giocatori.", "Con SCELTO DA VOI tocchi le carte sulla TV per comporre il mazzo."]),
+ ],
+ "lupus": [
+  ("Lo scopo", ["Umani: linciare tutti i Lupi Mannari.", "Lupi Mannari: diventare tanti quanti gli Umani vivi.", "Criceto Mannaro: se è vivo a fine partita vince solo lui. L'Indemoniato vince con i Lupi."]),
+  ("La notte", ["La prima notte i Lupi e i Massoni si riconoscono; non muore nessuno.", "Ogni notte: Guardia del Corpo (dalla seconda), Lupi, Veggente, Medium (dalla seconda), Gufo; il Mitomane alla fine della seconda notte.", "Il Narratore chiama le fasi anche se quel personaggio è morto."]),
+  ("Il giorno", ["Si discute per qualche minuto (non si mostrano le carte).", "Tutti, anche i fantasmi, votano un sospettato: i due più votati vanno al ballottaggio (il Gufo ne impone uno).", "Al ballottaggio votano i vivi non sospettati: il più votato viene linciato (a parità decide il caso)."]),
+  ("I fantasmi", ["Chi muore diventa un fantasma: non parla, non rivela la carta, non ha poteri.", "I fantasmi votano i sospettati ma non al ballottaggio.", "Il Medium scopre se l'ultimo linciato era un Lupo."]),
+  ("Personaggi", ["Criceto Mannaro: i Lupi non possono ucciderlo; muore se la Veggente lo indica.", "Gufo: sceglie di notte chi sarà per forza sospettato.", "Mitomane: diventa Lupo o Veggente se indica uno di loro."]),
+  ("Numero di giocatori", ["8 giocatori: 2 Lupi, la Veggente e 5 Villici; dal 9 si aggiungono Medium, Indemoniato, Guardia, Gufo, Massoni, Criceto, Mitomane.", "Da 16 giocatori i Lupi sono 3.", "Si può giocare anche in 6 o 7 con un Lupo solo (variante)."]),
+ ],
+}
+
 out = {'tutorial': [{'carta': c, 'titolo': t, 'testo': x} for c, t, x in TUTORIAL],
-       'regole': [{'titolo': t, 'punti': l} for t, l in REGOLE], 'dettagli': DETTAGLI}
+       'regole': [{'titolo': t, 'punti': l} for t, l in REGOLE], 'dettagli': DETTAGLI,
+       'tutorial_classico': [{'carta': c, 'titolo': t, 'testo': x} for c, t, x in TUTORIAL_CLASSICO],
+       'regole_classico': {k: [{'titolo': t, 'punti': l} for t, l in v] for k, v in REGOLE_CLASSICO.items()}}
 json.dump(out, open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', 'aiuto.json'), 'w'), ensure_ascii=False, indent=1)
 print('aiuto pronto')

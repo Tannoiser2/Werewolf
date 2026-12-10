@@ -12,6 +12,19 @@ Versione digitale di **One Night Ultimate Werewolf** con l'espansione **Daybreak
 - Mazzi pronti (Classico, Daybreak, Misto) o scelti toccando le carte sulla TV, da 3 a 10 giocatori.
 - Tutorial, regole, ruoli, ordine della notte e artefatti sia sulla TV sia sul telefono.
 
+## Versione classica a più notti
+
+Nella sala si sceglie anche il gioco classico, con il Narratore che chiama i ruoli notte dopo notte:
+
+- **Ultimate Werewolf** (5-15 giocatori): dal telefono si accusa un giocatore e tutti i vivi votano SÌ o NO; servono
+  più della metà dei vivi. Guardia del Corpo, Strega, Veggente, Veggente dell'Aura, Investigatore, Cacciatore,
+  Apprendista, Massoni, Servitore, Maledetto, Principe, Scemo del Villaggio, Conciatore.
+- **Lupus in Tabula** (6-16 giocatori): a fine giorno tutti (anche i fantasmi) votano i sospettati, poi i vivi non
+  sospettati votano al ballottaggio. Veggente, Medium, Indemoniato, Guardia, Gufo, Massoni, Criceto Mannaro, Mitomane.
+
+Motore in `scripts/classico.gd`, giocatori finti in `scripts/ia_classico.gd`, dati in `data/classico.json`
+(generato da `tools/classico.py`).
+
 ## Struttura
 
 - `scripts/motore.gd` – il Narratore: notte nell'ordine ufficiale, scambi di carte, voto, vittorie.

@@ -1,9 +1,12 @@
 {
   "titolo": "Lupi Mannari per una Notte",
   "sottotitolo": "One Night Ultimate Werewolf + Daybreak",
-  "descrizione": "Party game di bluff per 3-10 giocatori: una sola notte in cui le carte passano di mano in segreto, un giorno di discussione e un voto per trovare il Lupo. La TV è il villaggio con la voce del Narratore, ognuno gioca dal telefono con il QR code e il suo selfie. Tutti i ruoli del gioco base, di Daybreak e del Bonus Pack 1 con le carte originali in italiano, artefatti, giocatori finti che dichiarano e mentono, tutorial e regole.",
+  "descrizione": "Party game di bluff in due versioni. Una notte sola (One Night Ultimate Werewolf + Daybreak, 3-10 giocatori): le carte passano di mano in segreto, un giorno di discussione e un voto. Oppure il classico a più notti con il Narratore, con le regole di Ultimate Werewolf (accuse e voti SÌ/NO, 5-15 giocatori) o di Lupus in Tabula (sospettati, ballottaggio e fantasmi, 6-16 giocatori). La TV è il villaggio con la voce del Narratore, ognuno gioca dal telefono con il QR code e il suo selfie; giocatori finti che dichiarano e mentono, tutorial e regole.",
   "online": true,
   "sezione": "conversione",
   "ordine": 199.6,
-  "generi": ["Party", "Deduzione"]
+  "generi": [
+    "Party",
+    "Deduzione"
+  ]
 }

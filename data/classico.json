@@ -1,0 +1,539 @@
+{
+ "ultimate": {
+  "nome": "Ultimate Werewolf",
+  "ruoli": [
+   {
+    "id": "werewolf",
+    "nome": "Lupo Mannaro",
+    "a": "werewolf",
+    "squadra": "lupi",
+    "min": 0,
+    "abilita": "Ogni notte (dalla seconda) ti svegli con gli altri Lupi e scegliete insieme chi sbranare. La prima notte vi riconoscete soltanto.",
+    "consiglio": "Di giorno fingi di essere un Paesano e difendi i compagni senza farti notare."
+   },
+   {
+    "id": "villager",
+    "nome": "Paesano",
+    "a": "villager",
+    "squadra": "villaggio",
+    "min": 0,
+    "abilita": "Non hai poteri notturni: di giorno ragiona, accusa e vota.",
+    "consiglio": "Le tue parole contano: fai domande e cerca le contraddizioni."
+   },
+   {
+    "id": "seer",
+    "nome": "Veggente",
+    "a": "seer",
+    "squadra": "villaggio",
+    "min": 0,
+    "abilita": "Ogni notte scegli un giocatore e scopri se è un Lupo Mannaro.",
+    "consiglio": "Rivelarti presto aiuta il villaggio ma ti rende il bersaglio dei Lupi: scegli il momento."
+   },
+   {
+    "id": "bodyguard",
+    "nome": "Guardia del Corpo",
+    "a": "bodyguard",
+    "squadra": "villaggio",
+    "min": 0,
+    "abilita": "Ogni notte scegli un giocatore (non te stesso, mai lo stesso due notti di fila): se i Lupi lo attaccano, non muore.",
+    "consiglio": "Proteggi chi si è rivelato Veggente."
+   },
+   {
+    "id": "witch",
+    "nome": "Strega",
+    "a": "witch",
+    "squadra": "villaggio",
+    "min": 7,
+    "abilita": "Ogni notte scopri chi hanno attaccato i Lupi. Una volta per partita puoi salvarlo; una volta per partita puoi uccidere un giocatore.",
+    "consiglio": "Il veleno è prezioso: usalo quando sei sicuro di avere trovato un Lupo."
+   },
+   {
+    "id": "hunter",
+    "nome": "Cacciatore",
+    "a": "hunter",
+    "squadra": "villaggio",
+    "min": 7,
+    "abilita": "Quando muori (di notte o giustiziato) scegli subito un giocatore che muore con te.",
+    "consiglio": "Se ti accusano, ricorda a tutti che porterai con te qualcuno."
+   },
+   {
+    "id": "mason",
+    "nome": "Massone",
+    "a": "mason",
+    "squadra": "villaggio",
+    "min": 9,
+    "abilita": "La prima notte ti svegli con gli altri Massoni e vi riconoscete.",
+    "consiglio": "Due Massoni che si confermano sono una base sicura per il villaggio."
+   },
+   {
+    "id": "cursed",
+    "nome": "Maledetto",
+    "a": "cursed",
+    "squadra": "villaggio",
+    "min": 8,
+    "abilita": "Sei un Paesano, ma se i Lupi ti attaccano non muori: diventi un Lupo Mannaro e ti unisci a loro.",
+    "consiglio": "Se una notte scopri di essere diventato Lupo, cambia gioco senza farti scoprire."
+   },
+   {
+    "id": "prince",
+    "nome": "Principe",
+    "a": "prince",
+    "squadra": "villaggio",
+    "min": 9,
+    "abilita": "Se vieni giustiziato riveli la carta e sopravvivi (una volta).",
+    "consiglio": "Puoi esporti con coraggio: la prima esecuzione non ti uccide."
+   },
+   {
+    "id": "apprentice_seer",
+    "nome": "Apprendista Veggente",
+    "a": "apprentice_seer",
+    "squadra": "villaggio",
+    "min": 10,
+    "abilita": "Se la Veggente muore, diventi tu la Veggente dalla notte seguente.",
+    "consiglio": "Resta nell'ombra finché la Veggente è viva."
+   },
+   {
+    "id": "aura_seer",
+    "nome": "Veggente dell'Aura",
+    "a": "aura_seer",
+    "squadra": "villaggio",
+    "min": 10,
+    "abilita": "Ogni notte scegli un giocatore e scopri se ha un ruolo speciale (cioè se non è né Paesano né Lupo Mannaro).",
+    "consiglio": "Trovare i ruoli speciali aiuta a capire chi dice la verità."
+   },
+   {
+    "id": "minion",
+    "nome": "Servitore",
+    "a": "minion",
+    "squadra": "lupi",
+    "min": 11,
+    "abilita": "La prima notte scopri chi sono i Lupi (loro non sanno chi sei). Vinci con loro; per la Veggente sei un innocente.",
+    "consiglio": "Attira i sospetti e confondi il villaggio."
+   },
+   {
+    "id": "village_idiot",
+    "nome": "Scemo del Villaggio",
+    "a": "village_idiot",
+    "squadra": "villaggio",
+    "min": 11,
+    "abilita": "Sei un Paesano, ma voti sempre SÌ all'esecuzione: il tuo voto lo dà il Narratore.",
+    "consiglio": "Puoi dire quello che vuoi: tanto voti sempre per giustiziare."
+   },
+   {
+    "id": "paranormal_investigator",
+    "nome": "Investigatore del Paranormale",
+    "a": "paranormal_investigator",
+    "squadra": "villaggio",
+    "min": 12,
+    "abilita": "Una volta per partita, di notte, scegli un giocatore: scopri se lui o uno dei suoi due vicini è un Lupo Mannaro.",
+    "consiglio": "Usalo quando i sospetti si concentrano in una zona del tavolo."
+   },
+   {
+    "id": "tanner",
+    "nome": "Conciatore",
+    "a": "tanner",
+    "squadra": "conciatore",
+    "min": 12,
+    "abilita": "Vinci se muori (di notte o giustiziato). Gli altri continuano a giocare.",
+    "consiglio": "Fatti sospettare, ma non troppo presto."
+   }
+  ],
+  "notte": [
+   "mason",
+   "minion",
+   "bodyguard",
+   "werewolf",
+   "witch",
+   "seer",
+   "aura_seer",
+   "paranormal_investigator"
+  ],
+  "mazzi": {
+   "5": [
+    "werewolf",
+    "seer",
+    "bodyguard",
+    "villager",
+    "villager"
+   ],
+   "6": [
+    "werewolf",
+    "seer",
+    "bodyguard",
+    "villager",
+    "villager",
+    "villager"
+   ],
+   "7": [
+    "werewolf",
+    "seer",
+    "bodyguard",
+    "witch",
+    "villager",
+    "villager",
+    "villager"
+   ],
+   "8": [
+    "werewolf",
+    "seer",
+    "bodyguard",
+    "witch",
+    "hunter",
+    "villager",
+    "villager",
+    "villager"
+   ],
+   "9": [
+    "werewolf",
+    "werewolf",
+    "seer",
+    "bodyguard",
+    "witch",
+    "villager",
+    "villager",
+    "villager",
+    "villager"
+   ],
+   "10": [
+    "werewolf",
+    "werewolf",
+    "seer",
+    "bodyguard",
+    "witch",
+    "hunter",
+    "villager",
+    "villager",
+    "villager",
+    "villager"
+   ],
+   "11": [
+    "werewolf",
+    "werewolf",
+    "seer",
+    "bodyguard",
+    "witch",
+    "hunter",
+    "mason",
+    "villager",
+    "villager",
+    "villager",
+    "villager"
+   ],
+   "12": [
+    "werewolf",
+    "werewolf",
+    "werewolf",
+    "seer",
+    "bodyguard",
+    "witch",
+    "hunter",
+    "villager",
+    "villager",
+    "villager",
+    "villager",
+    "villager"
+   ],
+   "13": [
+    "werewolf",
+    "werewolf",
+    "werewolf",
+    "seer",
+    "bodyguard",
+    "witch",
+    "hunter",
+    "mason",
+    "villager",
+    "villager",
+    "villager",
+    "villager",
+    "villager"
+   ],
+   "14": [
+    "werewolf",
+    "werewolf",
+    "werewolf",
+    "seer",
+    "bodyguard",
+    "witch",
+    "hunter",
+    "mason",
+    "villager",
+    "villager",
+    "villager",
+    "villager",
+    "villager",
+    "villager"
+   ],
+   "15": [
+    "werewolf",
+    "werewolf",
+    "werewolf",
+    "seer",
+    "bodyguard",
+    "witch",
+    "hunter",
+    "mason",
+    "mason",
+    "villager",
+    "villager",
+    "villager",
+    "villager",
+    "villager",
+    "villager"
+   ]
+  },
+  "min": 5,
+  "max": 15
+ },
+ "lupus": {
+  "nome": "Lupus in Tabula",
+  "ruoli": [
+   {
+    "id": "lt_lupo",
+    "nome": "Lupo Mannaro",
+    "a": "werewolf",
+    "squadra": "lupi",
+    "min": 0,
+    "abilita": "Dalla seconda notte ti svegli con gli altri Lupi e scegliete un Umano da sbranare. La prima notte vi riconoscete soltanto.",
+    "consiglio": "Di giorno parla come un Villico e non difendere troppo i compagni."
+   },
+   {
+    "id": "lt_villico",
+    "nome": "Villico",
+    "a": "villager",
+    "squadra": "villaggio",
+    "min": 0,
+    "abilita": "Un Umano senza poteri: parla, sospetta e vota.",
+    "consiglio": "Fai domande e ricorda chi ha votato chi."
+   },
+   {
+    "id": "lt_veggente",
+    "nome": "Veggente",
+    "a": "seer",
+    "squadra": "villaggio",
+    "min": 0,
+    "abilita": "Ogni notte indichi un giocatore e scopri se è un Lupo Mannaro. Se indichi il Criceto Mannaro, muore.",
+    "consiglio": "Puoi dire di essere la Veggente, ma non mostrare mai la carta."
+   },
+   {
+    "id": "lt_medium",
+    "nome": "Medium",
+    "a": "aura_seer",
+    "squadra": "villaggio",
+    "min": 9,
+    "abilita": "Dalla seconda notte scopri se l'ultimo giocatore linciato era un Lupo Mannaro.",
+    "consiglio": "Le tue informazioni confermano o smentiscono la Veggente."
+   },
+   {
+    "id": "lt_indemoniato",
+    "nome": "Indemoniato",
+    "a": "minion",
+    "squadra": "lupi",
+    "min": 10,
+    "abilita": "Sei un Umano che tifa per i Lupi, ma non sai chi sono: vinci se vincono loro. Per la Veggente sei umano.",
+    "consiglio": "Proteggi chi sembra un Lupo e accusa chi sembra la Veggente."
+   },
+   {
+    "id": "lt_guardia",
+    "nome": "Guardia del Corpo",
+    "a": "bodyguard",
+    "squadra": "villaggio",
+    "min": 11,
+    "abilita": "Dalla seconda notte proteggi un giocatore: se i Lupi lo scelgono, quella notte non muore nessuno.",
+    "consiglio": "Proteggi la Veggente quando si è rivelata."
+   },
+   {
+    "id": "lt_gufo",
+    "nome": "Gufo",
+    "a": "revealer",
+    "squadra": "villaggio",
+    "min": 12,
+    "abilita": "Ogni notte scegli un giocatore: il giorno dopo sarà per forza uno dei due sospettati del ballottaggio.",
+    "consiglio": "Porta al ballottaggio chi non riesci a smascherare con le parole."
+   },
+   {
+    "id": "lt_massone",
+    "nome": "Massone",
+    "a": "mason",
+    "squadra": "villaggio",
+    "min": 13,
+    "abilita": "La prima notte apri gli occhi con l'altro Massone e vi riconoscete.",
+    "consiglio": "Insieme siete una coppia fidata per il villaggio."
+   },
+   {
+    "id": "lt_criceto",
+    "nome": "Criceto Mannaro",
+    "a": "dream_wolf",
+    "squadra": "criceto",
+    "min": 15,
+    "abilita": "Giochi da solo: i Lupi non possono ucciderti, ma muori se la Veggente ti indica. Se sei vivo a fine partita vinci solo tu.",
+    "consiglio": "Sopravvivi: fatti linciare il meno possibile e stai lontano dalla Veggente."
+   },
+   {
+    "id": "lt_mitomane",
+    "nome": "Mitomane",
+    "a": "doppelganger",
+    "squadra": "villaggio",
+    "min": 16,
+    "abilita": "Alla fine della seconda notte indichi un giocatore: se è un Lupo diventi Lupo, se è la Veggente diventi Veggente, altrimenti resti Umano.",
+    "consiglio": "Scegli bene: puoi cambiare squadra."
+   }
+  ],
+  "notte": [
+   "lt_massone",
+   "lt_guardia",
+   "lt_lupo",
+   "lt_veggente",
+   "lt_medium",
+   "lt_gufo",
+   "lt_mitomane"
+  ],
+  "mazzi": {
+   "6": [
+    "lt_lupo",
+    "lt_veggente",
+    "lt_villico",
+    "lt_villico",
+    "lt_villico",
+    "lt_villico"
+   ],
+   "7": [
+    "lt_lupo",
+    "lt_lupo",
+    "lt_veggente",
+    "lt_villico",
+    "lt_villico",
+    "lt_villico",
+    "lt_villico"
+   ],
+   "8": [
+    "lt_lupo",
+    "lt_lupo",
+    "lt_veggente",
+    "lt_villico",
+    "lt_villico",
+    "lt_villico",
+    "lt_villico",
+    "lt_villico"
+   ],
+   "9": [
+    "lt_lupo",
+    "lt_lupo",
+    "lt_veggente",
+    "lt_medium",
+    "lt_villico",
+    "lt_villico",
+    "lt_villico",
+    "lt_villico",
+    "lt_villico"
+   ],
+   "10": [
+    "lt_lupo",
+    "lt_lupo",
+    "lt_veggente",
+    "lt_medium",
+    "lt_indemoniato",
+    "lt_villico",
+    "lt_villico",
+    "lt_villico",
+    "lt_villico",
+    "lt_villico"
+   ],
+   "11": [
+    "lt_lupo",
+    "lt_lupo",
+    "lt_veggente",
+    "lt_medium",
+    "lt_indemoniato",
+    "lt_guardia",
+    "lt_villico",
+    "lt_villico",
+    "lt_villico",
+    "lt_villico",
+    "lt_villico"
+   ],
+   "12": [
+    "lt_lupo",
+    "lt_lupo",
+    "lt_veggente",
+    "lt_medium",
+    "lt_indemoniato",
+    "lt_guardia",
+    "lt_gufo",
+    "lt_villico",
+    "lt_villico",
+    "lt_villico",
+    "lt_villico",
+    "lt_villico"
+   ],
+   "13": [
+    "lt_lupo",
+    "lt_lupo",
+    "lt_veggente",
+    "lt_medium",
+    "lt_indemoniato",
+    "lt_guardia",
+    "lt_gufo",
+    "lt_massone",
+    "lt_massone",
+    "lt_villico",
+    "lt_villico",
+    "lt_villico",
+    "lt_villico"
+   ],
+   "14": [
+    "lt_lupo",
+    "lt_lupo",
+    "lt_veggente",
+    "lt_medium",
+    "lt_indemoniato",
+    "lt_guardia",
+    "lt_gufo",
+    "lt_massone",
+    "lt_massone",
+    "lt_villico",
+    "lt_villico",
+    "lt_villico",
+    "lt_villico",
+    "lt_villico"
+   ],
+   "15": [
+    "lt_lupo",
+    "lt_lupo",
+    "lt_veggente",
+    "lt_medium",
+    "lt_indemoniato",
+    "lt_guardia",
+    "lt_gufo",
+    "lt_massone",
+    "lt_massone",
+    "lt_criceto",
+    "lt_villico",
+    "lt_villico",
+    "lt_villico",
+    "lt_villico",
+    "lt_villico"
+   ],
+   "16": [
+    "lt_lupo",
+    "lt_lupo",
+    "lt_lupo",
+    "lt_veggente",
+    "lt_medium",
+    "lt_indemoniato",
+    "lt_guardia",
+    "lt_gufo",
+    "lt_massone",
+    "lt_massone",
+    "lt_criceto",
+    "lt_mitomane",
+    "lt_villico",
+    "lt_villico",
+    "lt_villico",
+    "lt_villico"
+   ]
+  },
+  "min": 6,
+  "max": 16
+ }
+}

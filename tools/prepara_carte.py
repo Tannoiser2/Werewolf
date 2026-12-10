@@ -79,6 +79,13 @@ for k, cid in CARTE.items():
     base = cid.split('_2')[0].split('_3')[0] if cid.endswith(('_2', '_3')) else cid
     img = Image.open(trova(k))
     titolo(img, NOMI[base]).save(os.path.join(OUT, cid + '.webp'), quality=88)
+# carte di Lupus in Tabula: stesse illustrazioni, nomi del gioco italiano
+LUPUS = {'lt_lupo': ('HX2ZOWq', 'Lupo Mannaro'), 'lt_villico': ('BrSqoRQ', 'Villico'), 'lt_veggente': ('mNNBKwB', 'Veggente'),
+         'lt_medium': ('JMOSkNw', 'Medium'), 'lt_indemoniato': ('TfkAs4X', 'Indemoniato'), 'lt_guardia': ('qbaV7mI', 'Guardia del Corpo'),
+         'lt_gufo': ('KKV84xa', 'Gufo'), 'lt_massone': ('g0UNyHb', 'Massone'), 'lt_criceto': ('0VqtHet', 'Criceto Mannaro'),
+         'lt_mitomane': ('JgNyync', 'Mitomane')}
+for cid, (k, nome) in LUPUS.items():
+    titolo(Image.open(trova(k)), nome).save(os.path.join(OUT, cid + '.webp'), quality=88)
 Image.open(trova('BVncEWw')).convert('RGB').save(os.path.join(OUT, '_retro.webp'), quality=88)
 # gettoni: due cerchi affiancati (dorso e faccia) su sfondo bianco
 def cerchio(img, box, dst):

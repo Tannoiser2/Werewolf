@@ -25,6 +25,8 @@ let nascosto = true;     // la carta è coperta finché non la tocchi
 let pagNote = 0;
 let pagStoria = 0;
 let R = {};              // ruoli (data/ruoli.json)
+let RC = {};             // ruoli della versione classica, per regolamento (data/classico.json)
+let NOTTE_C = {};
 let NOTTE = [];
 let ART = {};
 let AI = null;           // tutorial e regole (data/aiuto.json)
@@ -36,10 +38,12 @@ let ascoltoSeg = -1;
 let staccaSeg = null;
 let ultimaFase = '';
 
-const FASI = { rivela: 'La tua carta', notte: 'Notte', giorno: 'Giorno', voto: 'Il voto', fine: 'Fine' };
+const FASI = { rivela: 'La tua carta', notte: 'Notte', alba: 'Alba', giorno: 'Giorno', voto: 'Il voto', ballottaggio: 'Ballottaggio', fine: 'Fine' };
+function classico() { return S?.modo === 'classico'; }
+function info(id) { return classico() ? (RC[S.regole]?.[id] || {}) : (R[id] || {}); }
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function img(a) { return `img/carte/${a || '_retro'}.webp`; }
-function nomeR(id) { return R[id]?.nome || id; }
+function nomeR(id) { return info(id).nome || R[id]?.nome || id; }
 function chiave() { return uid + ':' + codice; }
 function nomeG(i) { return S?.g?.[i]?.n ?? '?'; }
 function vibra(ms = 120) { if (navigator.vibrate) { try { navigator.vibrate(ms); } catch (e) { /* ok */ } } }
@@ -148,15 +152,20 @@ function sala() {
   const capo = S.capo === slot;
   const o = S.opz || {};
   const n = (S.g || []).length;
-  const MZ = { classico: 'Classico', daybreak: 'Daybreak', misto: 'Misto', scelto: 'Scelto' };
+  const MZ = { classico: 'Classico', daybreak: 'Daybreak', misto: 'Misto', scelto: 'Scelto', auto: 'Consigliato' };
+  const modo = o.modo === 'classico' ? o.regole : 'notte';
+  const GIOCHI = { notte: 'Una notte sola', ultimate: 'Classico: Ultimate Werewolf', lupus: 'Classico: Lupus in Tabula' };
   let h = `${testata()}<div class="sala">
-    <div class="box"><h2>Giocatori: ${n}${n < 3 ? ' <span class="tenue">(minimo 3)</span>' : ''}</h2>
+    <div class="box"><h2>Giocatori: ${n}${n < (S.min || 3) ? ` <span class="tenue">(minimo ${S.min || 3})</span>` : ''}</h2>
+    <p class="oro piccola">${esc(GIOCHI[modo])}</p>
     <div class="elenco">${(S.g || []).map((p) => `<div class="${p.s === slot ? 'oro' : ''}${p.b ? ' tenue' : ''}">${esc(p.n)}${S.punti?.[p.n] ? ` (${S.punti[p.n]})` : ''}</div>`).join('')}</div>${selfieHtml()}</div>`;
   const carte = S.carte || [];
   h += `<div class="box"><h3>Mazzo: ${esc(MZ[o.mazzo] || '')}${o.mazzo === 'misto' ? ' (carte a sorpresa)' : ` · ${carte.length} carte su ${S.servono}`}</h3>
     <div class="mini">${carte.map((c) => `<img src="${img(c)}" alt="">`).join('')}</div></div>`;
   if (capo) {
-    h += `<div class="box"><div class="mazzi">${['classico', 'daybreak', 'misto', 'scelto'].map((m) => `<button data-k="mazzo" data-v="${m}" class="${o.mazzo === m ? 'si' : ''}">${MZ[m]}</button>`).join('')}</div>
+    const mazzi = modo === 'notte' ? ['classico', 'daybreak', 'misto', 'scelto'] : ['auto', 'scelto'];
+    h += `<div class="box"><div class="mazzi">${[['notte', 'Una notte'], ['ultimate', 'Ultimate'], ['lupus', 'Lupus']].map(([m, t]) => `<button data-k="modo" data-v="${m}" class="${modo === m ? 'si' : ''}">${t}</button>`).join('')}</div>
+      <div class="mazzi">${mazzi.map((m) => `<button data-k="mazzo" data-v="${m}" class="${o.mazzo === m ? 'si' : ''}">${MZ[m]}</button>`).join('')}</div>
       <div class="riga"><span>Giocatori finti: <b>${o.finti}</b></span><span><button class="piccolo" data-k="finti" data-v="-">-</button> <button class="piccolo" data-k="finti" data-v="+">+</button></span></div>
       <div class="riga"><span>Discussione: <b>${o.durata} min</b></span><span><button class="piccolo" data-k="durata" data-v="-">-</button> <button class="piccolo" data-k="durata" data-v="+">+</button></span></div>
       <div class="riga"><span>Voce del Narratore: <b>${o.voce ? 'sì' : 'no'}</b></span><button class="piccolo" data-k="voce">CAMBIA</button></div>
@@ -179,16 +188,23 @@ function sala() {
 // ------------------------------------------------------------------ in partita
 function faseHtml() {
   let x = '';
-  if (S.fase === 'giorno' && S.tempo >= 0) x = `si vota tra ${Math.floor(S.tempo / 60)}:${String(S.tempo % 60).padStart(2, '0')}${S.pausa ? ' (pausa)' : ''}`;
+  if (S.fase === 'giorno' && S.tempo >= 0) x = `${classico() ? (S.regole === 'lupus' ? 'sospettati tra' : 'notte tra') : 'si vota tra'} ${Math.floor(S.tempo / 60)}:${String(S.tempo % 60).padStart(2, '0')}${S.pausa ? ' (pausa)' : ''}`;
   else if (S.fase === 'notte' && S.passo) x = `chiamato: ${nomeR(S.passo)}`;
+  const num = classico() ? (S.fase === 'notte' ? ` ${S.notte}` : (['giorno', 'voto', 'ballottaggio'].includes(S.fase) ? ` ${S.giorno}` : '')) : '';
   const GUIDA = {
     rivela: 'Guarda la tua carta coprendo lo schermo, poi tocca HO VISTO.',
     notte: 'Occhi chiusi! Quando chiamano il tuo ruolo il telefono vibra e ti fa una domanda.',
     giorno: 'Discutete. In DICHIARA dici chi sei e cosa hai fatto (puoi mentire).',
     voto: 'Vota sul telefono chi uccidere.',
   };
+  if (classico()) {
+    GUIDA.giorno = S.regole === 'lupus' ? 'Discutete. Alla fine si votano i sospettati e poi c\'è il ballottaggio.' : 'Discutete. In VILLAGGIO puoi accusare qualcuno: si vota subito.';
+    GUIDA.voto = S.regole === 'lupus' ? 'Indica il tuo sospettato.' : 'Vota SÌ o NO: più della metà dei vivi per giustiziare.';
+    GUIDA.ballottaggio = 'Votano i vivi non sospettati: chi va linciato?';
+    if (mio && mio.vivo === false) GUIDA.giorno = GUIDA.notte = S.regole === 'lupus' ? 'Sei un fantasma: non parli, ma voti i sospettati.' : 'Sei morto: segui la partita in silenzio.';
+  }
   const g = GUIDA[S.fase] || '';
-  return `<div class="fase box"><span class="t">${esc(FASI[S.fase] || '')}</span><span class="x">${esc(x)}</span></div>${g ? `<div class="guida">${esc(g)}</div>` : ''}`;
+  return `<div class="fase box"><span class="t">${esc(FASI[S.fase] || '')}${num}</span><span class="x">${esc(x)}</span></div>${g ? `<div class="guida">${esc(g)}</div>` : ''}`;
 }
 
 function ioHtml() {
@@ -197,8 +213,9 @@ function ioHtml() {
   if (nascosto) h += `<img class="carta-io" src="${img('_retro')}" alt=""><p class="tenue centro">Tocca la carta per vederla (copri lo schermo).</p>`;
   else {
     h += `<img class="carta-io" src="${img(mio.a)}" alt=""><div class="dx"><div class="nome">${esc(nomeR(mio.r))}</div>
-      <div class="sq ${R[mio.r]?.squadra}">${esc({ villaggio: 'Villaggio', lupi: 'Lupi Mannari', conciatore: 'Conciatore' }[R[mio.r]?.squadra] || '')}</div>
-      <p>${esc(R[mio.r]?.abilita || '')}</p>${mio.copia ? `<p class="oro">Hai copiato: ${esc(nomeR(mio.copia))}</p>` : ''}<p class="tenue piccola">È la carta che hai ricevuto all'inizio: stanotte qualcuno potrebbe averla scambiata.</p></div>`;
+      <div class="sq ${info(mio.r).squadra}">${esc({ villaggio: 'Villaggio', lupi: 'Lupi Mannari', conciatore: 'Conciatore', criceto: 'Gioca da solo' }[info(mio.r).squadra] || '')}</div>
+      <p>${esc(info(mio.r).abilita || '')}</p>${mio.copia ? `<p class="oro">Hai copiato: ${esc(nomeR(mio.copia))}</p>` : ''}
+      ${classico() ? (mio.vivo === false ? `<p class="male">${S.regole === 'lupus' ? 'Sei morto: ora sei un fantasma.' : 'Sei morto.'}</p>` : '') : '<p class="tenue piccola">È la carta che hai ricevuto all\'inizio: stanotte qualcuno potrebbe averla scambiata.</p>'}</div>`;
   }
   h += '</div>';
   h += noteHtml();
@@ -229,6 +246,9 @@ function frase(x) {
     case 'ruota': return `ha spostato le carte verso ${x.v === 's' ? 'sinistra' : 'destra'}`;
     case 'aura': return `dice che ${n(x.p)} ha agito di notte`;
     case 'sospetto': return `sospetta di ${n(x.p)}`;
+    case 'lupo': return `dice che ${n(x.p)} è un Lupo!`;
+    case 'umano': return `dice che ${n(x.p)} non è un Lupo`;
+    case 'protetto': return `ha protetto ${n(x.p)}`;
     case 'fidato': return `si fida di ${n(x.p)}`;
     default: return '';
   }
@@ -237,12 +257,16 @@ function villaggioHtml() {
   let h = `<div class="villaggio">${S.g.map((p, i) => {
     const d = p.d || {};
     const r = d.r ? `<b class="oro">${esc(nomeR(d.r))}</b>` : '<span class="tenue">non ha detto chi è</span>';
-    const info = (d.info || []).map((x) => `<div>${frase(x)}</div>`).join('');
+    const info = [...new Set((d.info || []).map((x) => frase(x)))].slice(-3).map((x) => `<div>${x}</div>`).join('');
     const sc = p.c ? `<img class="scop" src="${img(p.c)}" alt="">` : '';
-    return `<div class="g ${i === io ? 'me' : ''}">${tondo(i)}<div class="t"><div><b>${esc(p.n)}</b> · ${r}</div><div class="info">${info}</div></div>${sc}</div>`;
+    const morto = classico() && p.v === false;
+    const puoAccusare = classico() && S.regole === 'ultimate' && S.fase === 'giorno' && mio?.vivo !== false && i !== io && !morto
+      && !(S.nominati || []).includes(i) && !(S.accusatori || []).includes(io);
+    const acc = puoAccusare ? `<button class="piccolo rosso" data-accusa="${i}">ACCUSA</button>` : '';
+    return `<div class="g ${i === io ? 'me' : ''} ${morto ? 'morto' : ''}">${tondo(i)}<div class="t"><div><b>${esc(p.n)}</b>${morto ? ' <span class="male">morto</span>' : ''} · ${r}</div><div class="info">${info}</div></div>${sc}${acc}</div>`;
   }).join('')}</div>`;
   if (S.capo === slot && S.fase === 'giorno') {
-    h += `<div class="mazzi"><button data-tav="voto">VOTIAMO ORA</button><button data-tav="piu">+1 MIN</button><button data-tav="pausa">${S.pausa ? 'RIPRENDI' : 'PAUSA'}</button></div>`;
+    h += `<div class="mazzi"><button data-tav="voto">${classico() ? (S.regole === 'lupus' ? 'AL VOTO' : 'FINE GIORNO') : 'VOTIAMO ORA'}</button><button data-tav="piu">+1 MIN</button><button data-tav="pausa">${S.pausa ? 'RIPRENDI' : 'PAUSA'}</button></div>`;
   }
   return h;
 }
@@ -250,21 +274,24 @@ function villaggioHtml() {
 // ------------------------------------------------------------------ dichiarazione
 function ruoliInGioco() {
   const u = [];
-  for (const r of NOTTE.concat(Object.keys(R))) if ((S.mazzo || []).includes(r) && !u.includes(r)) u.push(r);
+  const base = classico() ? (NOTTE_C[S.regole] || []).concat(Object.keys(RC[S.regole] || {})) : NOTTE.concat(Object.keys(R));
+  for (const r of base) if ((S.mazzo || []).includes(r) && !u.includes(r)) u.push(r);
   return u;
 }
 function dichiaraHtml() {
   if (S.fase !== 'giorno') return '<div class="box centro"><p>Si dichiara di giorno, durante la discussione.</p></div>';
+  if (classico() && mio?.vivo === false) return '<div class="box centro"><p>I morti non parlano.</p></div>';
   // scelta di un pezzo: giocatore o ruolo
   if (passoD) {
-    const titoli = { vista: 'Di chi hai visto la carta?', preso: 'A chi hai preso la carta?', dato: 'A chi hai dato la carta del centro?', scambio: 'Quali due giocatori?', sospetto: 'Di chi sospetti?', fidato: 'Di chi ti fidi?' };
+    const titoli = { vista: 'Di chi hai visto la carta?', preso: 'A chi hai preso la carta?', dato: 'A chi hai dato la carta del centro?', scambio: 'Quali due giocatori?', sospetto: 'Di chi sospetti?', fidato: 'Di chi ti fidi?',
+      lupo: 'Chi hai scoperto essere un Lupo?', umano: 'Chi hai scoperto non essere un Lupo?', protetto: 'Chi hai protetto?' };
     const serveGiocatore = !['centro', 'mia'].includes(passoD.t);
     if (passoD.serveRuolo && (!serveGiocatore || passoD.p !== undefined)) {
       return `<div class="box"><h3>Che carta era?</h3><div class="griglia-r">${ruoliInGioco().map((r) => `<button class="rc" data-dr="${r}"><img src="${img(r)}" alt="">${esc(nomeR(r))}</button>`).join('')}</div>
         <button class="chiaro" id="dannulla">ANNULLA</button></div>`;
     }
     const sel = passoD.sel || [];
-    return `<div class="box"><h3>${esc(titoli[passoD.t] || '')}</h3><div class="scelte nomi">${S.g.map((p, i) => i === io ? '' : `<button class="opz ${sel.includes(i) ? 'scelta' : ''}" data-dg="${i}">${esc(p.n)}</button>`).join('')}</div>
+    return `<div class="box"><h3>${esc(titoli[passoD.t] || '')}</h3><div class="scelte nomi">${S.g.map((p, i) => i === io || (classico() && p.v === false) ? '' : `<button class="opz ${sel.includes(i) ? 'scelta' : ''}" data-dg="${i}">${esc(p.n)}</button>`).join('')}</div>
       <button class="chiaro" id="dannulla">ANNULLA</button></div>`;
   }
   let h = '';
@@ -276,6 +303,14 @@ function dichiaraHtml() {
   }
   h += `<div class="box bozza"><div class="riga">${bozza.r !== '-' ? `<img src="${img(bozza.r)}" alt=""><b>Dico di essere: ${esc(nomeR(bozza.r))}</b>` : '<b>Non dico il ruolo</b>'}<button class="piccolo" id="dcambia">CAMBIA</button></div>
     ${bozza.info.map((x, k) => `<div class="riga info"><span>${frase(x)}</span><button class="piccolo" data-via="${k}">TOGLI</button></div>`).join('')}</div>`;
+  if (classico()) {
+    h += `<div class="box"><h3>Aggiungi</h3><div class="aggiungi">
+      <button data-add="lupo">HO SCOPERTO UN LUPO...</button><button data-add="umano">NON È UN LUPO...</button>
+      <button data-add="protetto">HO PROTETTO...</button><button data-add="sospetto">SOSPETTO DI...</button>
+      <button data-add="fidato">MI FIDO DI...</button></div></div>
+      <button class="grande verde" id="dinvia" ${bozza.r === '-' && !bozza.info.length ? 'disabled' : ''}>DICHIARA A TUTTI</button>`;
+    return h;
+  }
   h += `<div class="box"><h3>Aggiungi</h3><div class="aggiungi">
     <button data-add="vista">HO VISTO LA CARTA DI...</button><button data-add="centro">AL CENTRO C'È...</button>
     <button data-add="scambio">HO SCAMBIATO...</button><button data-add="preso">HO PRESO LA CARTA DI...</button>
@@ -366,16 +401,16 @@ function fineHtml() {
   const e = S.esito || {};
   const vinto = (e.vincitori || []).includes(io);
   document.body.className = vinto ? 'fine-si' : 'fine-no';
-  const SQ = { villaggio: 'il Villaggio', lupi: 'i Lupi Mannari', conciatore: 'il Conciatore' };
+  const SQ = { villaggio: 'il Villaggio', lupi: 'i Lupi Mannari', conciatore: 'il Conciatore', criceto: 'il Criceto Mannaro' };
   const tit = (e.squadre || []).length ? `Vinc${e.squadre.length > 1 || e.squadre[0] === 'lupi' ? 'ono' : 'e'} ${e.squadre.map((x) => SQ[x]).join(' e ')}` : 'Nessuno vince';
   const me = S.g[io] || {};
   let h = `<div class="box fine centro"><h2>${esc(tit)}</h2><p>${esc(e.motivo || '')}</p>${io >= 0 ? `<p class="${vinto ? 'oro' : 'tenue'}" style="font-size:22px">${vinto ? 'HAI VINTO!' : 'Hai perso.'} Eri ${esc(nomeR(me.rf))}.</p>` : ''}</div>`;
-  h += `<div class="box fine"><div class="ruoli">${S.g.map((p) => `<div class="fr ${p.morto ? 'morto' : ''}"><img src="${img(p.c)}" alt=""><span><b>${esc(p.n)}</b>${p.morto ? ' <span class="male">morto</span>' : ''}<br><span class="${p.vince ? 'oro' : 'tenue'}">${esc(nomeR(p.rf))}</span></span></div>`).join('')}</div></div>`;
+  h += `<div class="box fine"><div class="ruoli">${S.g.map((p) => { const m = p.morto || p.v === false; return `<div class="fr ${m ? 'morto' : ''}"><img src="${img(p.c)}" alt=""><span><b>${esc(p.n)}</b>${m ? ' <span class="male">morto</span>' : ''}<br><span class="${p.vince ? 'oro' : 'tenue'}">${esc(nomeR(p.rf))}</span></span></div>`; }).join('')}</div></div>`;
   const st = S.storia || [];
   const per = 4;
   const pagine = Math.max(1, Math.ceil(st.length / per));
   pagStoria = Math.min(pagStoria, pagine - 1);
-  h += `<div class="box note"><h3>Cosa è successo stanotte</h3>${st.slice(pagStoria * per, pagStoria * per + per).map((t) => `<div class="n"><span>${esc(t)}</span></div>`).join('')}
+  h += `<div class="box note"><h3>${classico() ? 'Cosa è successo' : 'Cosa è successo stanotte'}</h3>${st.slice(pagStoria * per, pagStoria * per + per).map((t) => `<div class="n"><span>${esc(t)}</span></div>`).join('')}
     ${pagine > 1 ? `<div class="pagine"><button class="piccolo" id="sp" ${pagStoria <= 0 ? 'disabled' : ''}>INDIETRO</button><span class="tenue">${pagStoria + 1} / ${pagine}</span><button class="piccolo" id="sn" ${pagStoria >= pagine - 1 ? 'disabled' : ''}>AVANTI</button></div>` : ''}</div>`;
   if (S.capo === slot) h += '<button class="grande verde" id="ancora">NUOVA PARTITA</button>';
   return h;
@@ -388,25 +423,31 @@ function aiutoHtml() {
   let corpo = '';
   let pagine = 1;
   if (!AI) return h + '<div class="box">Caricamento...</div>';
+  const cl = classico() || S?.opz?.modo === 'classico';
+  const reg = S?.regole || S?.opz?.regole || 'ultimate';
+  const TUT = cl ? AI.tutorial_classico : AI.tutorial;
+  const REG = cl ? AI.regole_classico[reg] : AI.regole;
+  const RUOLI = cl ? RC[reg] : R;
+  const ORD = cl ? NOTTE_C[reg] : NOTTE;
   if (aiuto.sez === 'tutorial') {
-    pagine = AI.tutorial.length;
-    const p = AI.tutorial[Math.min(aiuto.pag, pagine - 1)];
+    pagine = TUT.length;
+    const p = TUT[Math.min(aiuto.pag, pagine - 1)];
     corpo = `<div class="box aiuto"><div class="riga"><img class="cp" src="${img(p.carta)}" alt=""><h2>${esc(p.titolo)}</h2></div><p>${esc(p.testo)}</p></div>`;
   } else if (aiuto.sez === 'regole') {
-    pagine = AI.regole.length;
-    const p = AI.regole[Math.min(aiuto.pag, pagine - 1)];
+    pagine = REG.length;
+    const p = REG[Math.min(aiuto.pag, pagine - 1)];
     corpo = `<div class="box aiuto"><h2>${esc(p.titolo)}</h2>${p.punti.map((x) => `<p>- ${esc(x)}</p>`).join('')}</div>`;
   } else if (aiuto.sez === 'ruoli') {
     if (aiuto.sel) {
-      const r = R[aiuto.sel];
-      corpo = `<div class="box aiuto"><div class="riga"><img class="cp" src="${img(r.id)}" alt=""><div><h2>${esc(r.nome)}</h2><span class="sq ${r.squadra}">${esc({ villaggio: 'Villaggio', lupi: 'Lupi Mannari', conciatore: 'Conciatore' }[r.squadra])}</span></div></div>
-        <p>${esc(r.abilita)}</p><p class="tenue">${esc(r.consiglio)}</p>${AI.dettagli?.[r.id] ? `<p class="tenue piccola">${esc(AI.dettagli[r.id])}</p>` : ''}<button class="chiaro" id="indietro">TUTTI I RUOLI</button></div>`;
+      const r = RUOLI[aiuto.sel] || Object.values(RUOLI)[0];
+      corpo = `<div class="box aiuto"><div class="riga"><img class="cp" src="${img(r.id)}" alt=""><div><h2>${esc(r.nome)}</h2><span class="sq ${r.squadra}">${esc({ villaggio: 'Villaggio', lupi: 'Lupi Mannari', conciatore: 'Conciatore', criceto: 'Gioca da solo' }[r.squadra])}</span></div></div>
+        <p>${esc(r.abilita)}</p><p class="tenue">${esc(r.consiglio)}</p>${!cl && AI.dettagli?.[r.id] ? `<p class="tenue piccola">${esc(AI.dettagli[r.id])}</p>` : ''}<button class="chiaro" id="indietro">TUTTI I RUOLI</button></div>`;
     } else {
-      const l = Object.values(R);
+      const l = Object.values(RUOLI);
       corpo = `<div class="griglia-r aiuto-r">${l.map((r) => `<button class="rc" data-info="${r.id}"><img src="${img(r.id)}" alt="">${esc(r.nome)}</button>`).join('')}</div>`;
     }
   } else {
-    corpo = `<div class="box aiuto notte-l">${NOTTE.map((r, k) => `<div class="riga"><img src="${img(r)}" alt=""><span><b>${k + 1}. ${esc(nomeR(r))}</b></span></div>`).join('')}</div>`;
+    corpo = `<div class="box aiuto notte-l">${ORD.map((r, k) => `<div class="riga"><img src="${img(r)}" alt=""><span><b>${k + 1}. ${esc(RUOLI[r]?.nome || r)}</b></span></div>`).join('')}</div>`;
   }
   h += corpo;
   if (pagine > 1) h += `<div class="pagine"><button class="piccolo" id="ap" ${aiuto.pag <= 0 ? 'disabled' : ''}>INDIETRO</button><span class="tenue">${aiuto.pag + 1} / ${pagine}</span><button class="piccolo" id="an" ${aiuto.pag >= pagine - 1 ? 'disabled' : ''}>AVANTI</button></div>`;
@@ -434,7 +475,7 @@ function partita() {
   let corpo = '';
   if (S.fase === 'fine') corpo = fineHtml();
   else if (d) corpo = domandaHtml(d);
-  else if (S.fase === 'notte' && scheda !== 'aiuto') corpo = `<div class="box centro dormi"><img src="${img('_retro')}" alt=""><h2>Occhi chiusi...</h2><p>Il Narratore sta chiamando: <b class="oro">${esc(nomeR(S.passo) || '...')}</b>.</p><p class="tenue">Se tocca a te il telefono vibra.</p></div>`;
+  else if ((S.fase === 'notte' || S.fase === 'alba') && scheda !== 'aiuto') corpo = `<div class="box centro dormi"><img src="${img('_retro')}" alt=""><h2>Occhi chiusi...</h2><p>Il Narratore sta chiamando: <b class="oro">${esc(nomeR(S.passo) || '...')}</b>.</p><p class="tenue">Se tocca a te il telefono vibra.</p></div>`;
   else if (scheda === 'aiuto') corpo = aiutoHtml();
   else if (scheda === 'villaggio') corpo = villaggioHtml();
   else if (scheda === 'dichiara') corpo = dichiaraHtml();
@@ -443,7 +484,7 @@ function partita() {
   if (S.fase !== 'fine' && !(d && d.tipo === 'visto')) {
     h += `<div class="piede"><button data-tab="io" class="${scheda === 'io' ? 'su' : ''}">IO</button>
       <button data-tab="villaggio" class="${scheda === 'villaggio' ? 'su' : ''}">VILLAGGIO</button>
-      <button data-tab="dichiara" class="${scheda === 'dichiara' ? 'su' : ''}" ${S.fase === 'giorno' ? '' : 'disabled'}>DICHIARA</button>
+      <button data-tab="dichiara" class="${scheda === 'dichiara' ? 'su' : ''}" ${S.fase === 'giorno' && !(classico() && mio?.vivo === false) ? '' : 'disabled'}>DICHIARA</button>
       <button data-tab="aiuto" class="${scheda === 'aiuto' ? 'su' : ''}">AIUTO</button></div>`;
   }
   app.innerHTML = h;
@@ -468,6 +509,13 @@ function collega(d) {
   if (ok) ok.onclick = () => rispondi(d, ['ok']);
   app.querySelectorAll('[data-tab]').forEach((b) => { b.onclick = () => { suona('tocca'); scheda = b.dataset.tab; passoD = null; partita(); }; });
   app.querySelectorAll('[data-tav]').forEach((b) => { b.onclick = () => { suona('tocca'); atto('tavolo', b.dataset.tav); }; });
+  app.querySelectorAll('[data-accusa]').forEach((b) => {
+    b.onclick = () => {
+      if (b.dataset.conferma !== '1') { b.dataset.conferma = '1'; b.textContent = 'SICURO?'; suona('tocca'); return; }
+      atto('a', vela(JSON.stringify({ a: 'accusa', b: Number(b.dataset.accusa) }), chiave()));
+      suona('voto');
+    };
+  });
   const t = app.querySelector('#tocca-io'); if (t) t.onclick = () => { nascosto = !nascosto; partita(); };
   const np = app.querySelector('#np'); if (np) np.onclick = () => { pagNote--; partita(); };
   const nn = app.querySelector('#nn'); if (nn) nn.onclick = () => { pagNote++; partita(); };
@@ -497,6 +545,7 @@ function disegna() {
   if (mio && mio.d && Object.keys(mio.d).length === 0) mio.d = null;
   if (S.fase !== ultimaFase) {
     if (S.fase === 'notte') { suona('notte'); scheda = 'io'; nascosto = true; }
+    if (classico() && S.fase === 'giorno') pagNote = 0;
     if (S.fase === 'giorno') { suona('giorno'); scheda = 'io'; bozza = { r: '', info: [] }; }
     if (S.fase === 'rivela') { inviata = -1; domandaVista = -1; pagNote = 0; pagStoria = 0; nascosto = true; }
     if (S.fase === 'fine') suona('fine');
@@ -513,6 +562,10 @@ async function avvia() {
     NOTTE = dati.notte;
     ART = Object.fromEntries(dati.artefatti.map((a) => [a.id, a]));
   } catch (e) { R = {}; }
+  try {
+    const c = await (await fetch('data/classico.json')).json();
+    for (const k of Object.keys(c)) { RC[k] = Object.fromEntries(c[k].ruoli.map((r) => [r.id, r])); NOTTE_C[k] = c[k].notte; }
+  } catch (e) { RC = {}; }
   try { AI = await (await fetch('data/aiuto.json')).json(); } catch (e) { AI = null; }
   if (codice.length !== 4) { schermataCodice(); return; }
   disegna();

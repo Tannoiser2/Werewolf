@@ -115,11 +115,14 @@ while (Date.now() - t0 < DURATA && !fine) {
         const ruoli = await p.evaluate(() => [...document.querySelectorAll('[data-ruolo]')].map((b) => b.dataset.ruolo).filter((x) => x !== '-'));
         await p.click(`[data-ruolo="${ruoli[Math.floor(Math.random() * ruoli.length)]}"]`, { timeout: 2000 });
         if (!visti.dich1) { visti.dich1 = 1; await p.screenshot({ path: `${out}/${P}_tel${i}_dichiara.png` }); }
-        await p.click('[data-add="vista"]', { timeout: 2000 });
+        const CL = ['ultimate', 'lupus'].includes(GIOCO);
+        await p.click(CL ? '[data-add="sospetto"]' : '[data-add="vista"]', { timeout: 2000 });
         const gg = await p.evaluate(() => [...document.querySelectorAll('[data-dg]')].map((b) => b.dataset.dg));
         await p.click(`[data-dg="${gg[0]}"]`, { timeout: 2000 });
-        const rr = await p.evaluate(() => [...document.querySelectorAll('[data-dr]')].map((b) => b.dataset.dr));
-        await p.click(`[data-dr="${rr[0]}"]`, { timeout: 2000 });
+        if (!CL) {
+          const rr = await p.evaluate(() => [...document.querySelectorAll('[data-dr]')].map((b) => b.dataset.dr));
+          await p.click(`[data-dr="${rr[0]}"]`, { timeout: 2000 });
+        }
         if (!visti.dich2) { visti.dich2 = 1; await p.screenshot({ path: `${out}/${P}_tel${i}_bozza.png` }); }
         await p.click('#dinvia', { timeout: 2000 });
         dichiarato[i] = 1;
@@ -128,6 +131,17 @@ while (Date.now() - t0 < DURATA && !fine) {
         if (!visti.vill) { visti.vill = 1; await p.screenshot({ path: `${out}/${P}_tel${i}_villaggio.png` }); }
         if (!visti.tavolo2) { visti.tavolo2 = 1; await tv.waitForTimeout(6000); await foto_tv('tavolo'); }
       } catch (e) { console.log('dichiara', e.message.slice(0, 120)); }
+    }
+  }
+  if (GIOCO === 'ultimate' && !visti['acc' + Math.floor((Date.now() - t0) / 40000)]) {
+    for (const p of tel) {
+      const ok = await p.evaluate(() => { document.querySelector('[data-tab="villaggio"]')?.click(); return !!document.querySelector('[data-accusa]'); });
+      if (ok) {
+        visti['acc' + Math.floor((Date.now() - t0) / 40000)] = 1;
+        try { await p.click('[data-accusa]', { timeout: 1500 }); await p.click('[data-accusa][data-conferma="1"]', { timeout: 1500 }); } catch (e) { /* */ }
+        if (!visti.accusa) { visti.accusa = 1; await p.screenshot({ path: `${out}/${P}_tel_accusa.png` }); await tv.waitForTimeout(1500); await foto_tv('accusa'); }
+        break;
+      }
     }
   }
   if (!visti.tv_voto) {

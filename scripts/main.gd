@@ -3,16 +3,15 @@ extends Control
 ## Qui gira il Narratore (Motore) e da qui parte lo stato per i telefoni. Ogni giocatore vede in segreto sul
 ## proprio telefono la sua carta, le azioni della notte e ciò che ha scoperto; la TV mostra solo ciò che è pubblico.
 
-const NOMI_FINTI := ["Agnese", "Bartolo", "Celeste", "Duilio", "Ermelinda", "Fosco", "Gemma", "Ilario", "Liduina"]
-const MAX_POSTI := 10
-const MIN_POSTI := 3
+const NOMI_FINTI := ["Agnese", "Bartolo", "Celeste", "Duilio", "Ermelinda", "Fosco", "Gemma", "Ilario", "Liduina",
+	"Marzio", "Nerina", "Osvaldo", "Pia", "Rodolfo", "Severa"]
 
 var rete: Rete
 var vista: Vista
-var motore: Motore = null
+var motore = null        # Motore (una notte) o Classico (più notti)
 var schermo := "sala"
 var posti := {}          # slot -> {uid, nome, foto, tex}
-var opz := {"mazzo": "classico", "scelti": [], "finti": 0, "durata": 5, "voce": true}
+var opz := {"modo": "notte", "regole": "ultimate", "mazzo": "classico", "scelti": [], "finti": 0, "durata": 5, "voce": true}
 var errore := ""
 var veloce := false
 var par := {}
@@ -57,6 +56,8 @@ func _ready() -> void:
 	opz["finti"] = int(par.get("finti", 0))
 	if par.has("mazzo") and str(par["mazzo"]) in Dati.NOMI_MAZZI:
 		opz["mazzo"] = str(par["mazzo"])
+	if par.has("mazzo") and str(par["mazzo"]) in ["ultimate", "lupus"]:
+		cambia_modo(str(par["mazzo"]))
 	if par.has("muto"):
 		opz["voce"] = false
 	rete.inizia()
@@ -66,6 +67,30 @@ func _ready() -> void:
 	vista.ridisegna()
 
 # ------------------------------------------------------------------ sala d'attesa
+func classico() -> bool:
+	return opz["modo"] == "classico"
+
+func max_posti() -> int:
+	return 10 if not classico() else 15
+
+func min_posti() -> int:
+	if not classico():
+		return 3
+	return 5 if opz["regole"] == "ultimate" else 6
+
+## modo di gioco: "notte" (una notte sola), "ultimate" o "lupus" (classico a più notti)
+func cambia_modo(m: String) -> void:
+	if m == "notte":
+		opz["modo"] = "notte"
+		opz["mazzo"] = "classico"
+	elif m in ["ultimate", "lupus"]:
+		opz["modo"] = "classico"
+		opz["regole"] = m
+		opz["mazzo"] = "auto"
+	opz["scelti"] = []
+	opz["finti"] = mini(int(opz["finti"]), maxi(0, max_posti() - posti.size()))
+	_pubblica_sala()
+
 func giocatori_sala() -> Array:
 	var l := []
 	var chiavi := posti.keys()
@@ -77,7 +102,9 @@ func giocatori_sala() -> Array:
 	return l
 
 func mazzo_attuale() -> Array:
-	var n := maxi(giocatori_sala().size(), MIN_POSTI)
+	var n := maxi(giocatori_sala().size(), min_posti())
+	if classico():
+		return opz["scelti"] if opz["mazzo"] == "scelto" else Classico.mazzo(opz["regole"], n)
 	if opz["mazzo"] == "misto":
 		return []
 	if opz["mazzo"] == "scelto":
@@ -86,8 +113,10 @@ func mazzo_attuale() -> Array:
 
 func puo_iniziare() -> bool:
 	var n := giocatori_sala().size()
-	if n < MIN_POSTI or n > MAX_POSTI:
+	if n < min_posti() or n > max_posti():
 		return false
+	if classico() and opz["mazzo"] == "scelto":
+		return opz["scelti"].size() == n and ("werewolf" in opz["scelti"] or "lt_lupo" in opz["scelti"])
 	if opz["mazzo"] == "scelto":
 		return opz["scelti"].size() == n + 3 and _ha_lupo(opz["scelti"])
 	return true
@@ -104,13 +133,20 @@ func capotavola() -> int:
 	return k[0] if k.size() > 0 else -1
 
 func cambia_finti(d: int) -> void:
-	opz["finti"] = clampi(int(opz["finti"]) + d, 0, mini(NOMI_FINTI.size(), MAX_POSTI - posti.size()))
+	opz["finti"] = clampi(int(opz["finti"]) + d, 0, mini(NOMI_FINTI.size(), max_posti() - posti.size()))
 	_pubblica_sala()
 
 func cambia_mazzo(t: String) -> void:
+	if classico():
+		if t in ["auto", "scelto"]:
+			if t == "scelto" and opz["mazzo"] != "scelto":
+				opz["scelti"] = mazzo_attuale().duplicate()
+			opz["mazzo"] = t
+			_pubblica_sala()
+		return
 	if t in Dati.NOMI_MAZZI:
 		if t == "scelto" and opz["mazzo"] != "scelto":
-			opz["scelti"] = Dati.mazzo("classico" if opz["mazzo"] == "misto" else opz["mazzo"], maxi(giocatori_sala().size(), MIN_POSTI))
+			opz["scelti"] = Dati.mazzo("classico" if opz["mazzo"] == "misto" else opz["mazzo"], maxi(giocatori_sala().size(), min_posti()))
 		opz["mazzo"] = t
 		_pubblica_sala()
 
@@ -122,10 +158,13 @@ func tocca_ruolo(r: String) -> void:
 	var l: Array = opz["scelti"]
 	var c := l.count(r)
 	var nuovo := 0
-	if r == "mason":
+	var massimo := Dati.copie(r)
+	if classico():
+		massimo = 4 if r in ["werewolf", "lt_lupo"] else (12 if r in ["villager", "lt_villico"] else 1)
+	if r in ["mason", "lt_massone"]:
 		nuovo = 0 if c > 0 else 2
 	else:
-		nuovo = (c + 1) % (Dati.copie(r) + 1)
+		nuovo = (c + 1) % (massimo + 1)
 	while r in l:
 		l.erase(r)
 	for k in nuovo:
@@ -142,7 +181,8 @@ func _pubblica_sala() -> void:
 	for g in giocatori_sala():
 		l.append({"n": g["nome"], "s": g["slot"], "b": g["bot"]})
 	rete.stato({"v": versione, "fase": "sala", "opz": opz, "g": l, "capo": capotavola(), "ok": puo_iniziare(),
-		"carte": mazzo_attuale(), "servono": maxi(l.size(), MIN_POSTI) + 3, "punti": punti})
+		"carte": mazzo_attuale(), "servono": maxi(l.size(), min_posti()) + (0 if classico() else 3), "punti": punti,
+		"min": min_posti(), "max": max_posti()})
 	vista.ridisegna()
 
 func inizia() -> void:
@@ -153,20 +193,25 @@ func inizia() -> void:
 	var gl := []
 	for g in l:
 		gl.append({"n": g["nome"], "bot": g["bot"], "slot": g["slot"], "uid": g["uid"]})
-	var mz: Array = opz["scelti"] if opz["mazzo"] == "scelto" else Dati.mazzo(opz["mazzo"], gl.size())
-	motore = Motore.new()
+	if classico():
+		var mzc: Array = opz["scelti"] if opz["mazzo"] == "scelto" else Classico.mazzo(opz["regole"], gl.size())
+		motore = Classico.new()
+		motore.prepara(gl, mzc, opz["regole"])
+	else:
+		var mz: Array = opz["scelti"] if opz["mazzo"] == "scelto" else Dati.mazzo(opz["mazzo"], gl.size())
+		motore = Motore.new()
+		motore.prepara(gl, mz)
 	motore.attendi = _attendi
 	motore.domanda.connect(_domanda)
 	motore.evento.connect(_evento_motore)
 	motore.cambiato.connect(func(): sporco = true)
-	motore.prepara(gl, mz)
 	schermo = "tavolo"
 	fine_info = {}
 	_annunci = []
 	annuncio = {}
 	pausa = false
-	narrazione = {"titolo": "Una notte sola", "testo": "Ognuno guardi in segreto la propria carta sul telefono."}
-	_parla("Benvenuti al villaggio. Stanotte qualcuno si trasformerà in Lupo Mannaro. Ognuno guardi in segreto la propria carta sul telefono.")
+	narrazione = {"titolo": "Una notte sola" if not classico() else "Il villaggio", "testo": "Ognuno guardi in segreto la propria carta sul telefono."}
+	_parla("Benvenuti al villaggio. " + ("Stanotte qualcuno si trasformerà in Lupo Mannaro. " if not classico() else "Fra di voi si nascondono i Lupi Mannari. ") + "Ognuno guardi in segreto la propria carta sul telefono.")
 	_cambiato()
 	motore.partita()
 
@@ -194,7 +239,7 @@ func _domanda(p: int, d: Dictionary) -> void:
 		var ritardo := randf_range(2.0, 5.0)
 		if str(d.get("tipo", "")) == "visto":
 			ritardo = randf_range(0.8, 2.5)
-		if str(d.get("titolo", "")) == "Il voto":
+		if str(d.get("titolo", "")) in ["Il voto", "I sospettati", "Il ballottaggio"]:
 			ritardo = randf_range(1.0, 6.0)
 		if veloce:
 			ritardo = 0.05
@@ -231,15 +276,18 @@ func _evento_motore(e: Dictionary) -> void:
 			rete.suono("fine")
 			fine_info = e
 			for p in motore.S["esito"]["vincitori"]:
-				var n := motore.nome(p)
+				var n: String = motore.nome(p)
 				punti[n] = int(punti.get(n, 0)) + 1
 			vista.fase_sfondo("lupi" if "lupi" in e["squadre"] and not "villaggio" in e["squadre"] else "fine")
 			narrazione = {"titolo": str(e["titolo"]), "testo": str(e["motivo"])}
-			var morti := []
-			for p in motore.S["morti"]:
-				morti.append("%s, che era %s" % [motore.nome(p), Dati.nome(motore.ruolo_finale(p))])
-			var t := ("Muore " + " e ".join(morti) + ". ") if morti.size() > 0 else "Nessuno muore. "
-			_parla(t + str(e["titolo"]) + ". " + str(e["motivo"]))
+			if classico():
+				_parla(str(e["titolo"]) + ". " + str(e["motivo"]))
+			else:
+				var morti := []
+				for p in motore.S["morti"]:
+					morti.append("%s, che era %s" % [motore.nome(p), Dati.nome(motore.ruolo_finale(p))])
+				var t := ("Muore " + " e ".join(morti) + ". ") if morti.size() > 0 else "Nessuno muore. "
+				_parla(t + str(e["titolo"]) + ". " + str(e["motivo"]))
 	sporco = true
 
 func _parla(t: String) -> void:
@@ -256,7 +304,7 @@ func _process(dt: float) -> void:
 				var p: int = x[1]
 				var d: Dictionary = x[2]
 				if motore.domande.get(p, {}).get("id", -1) == d["id"]:
-					motore.rispondi(p, int(d["id"]), Ia.rispondi(motore, p, d))
+					motore.rispondi(p, int(d["id"]), IaClassico.rispondi(motore, p, d) if motore is Classico else Ia.rispondi(motore, p, d))
 			else:
 				resta.append(x)
 		_bot_coda = resta
@@ -266,7 +314,7 @@ func _process(dt: float) -> void:
 			var id := int(d["id"])
 			_attese[id] = float(_attese.get(id, 0.0)) + dt
 			var limite := 40.0
-			if str(d.get("titolo", "")) == "Il voto":
+			if str(d.get("titolo", "")) in ["Il voto", "I sospettati", "Il ballottaggio"]:
 				limite = 60.0
 			if motore.S["fase"] == "rivela":
 				limite = 150.0
@@ -279,11 +327,11 @@ func _process(dt: float) -> void:
 		if _annuncio_t <= 0.0:
 			annuncio = {}
 			vista.ridisegna()
-	elif not _annunci.is_empty() and motore != null:
+	elif not _annunci.is_empty() and motore != null and not str(motore.S.get("fase", "")) in ["voto", "ballottaggio", "fine"]:
 		annuncio = _annunci.pop_front()
 		_annuncio_t = 3.0 if veloce else 8.0
 		var p: int = annuncio["p"]
-		var frasi := motore.frasi(p, annuncio["d"])
+		var frasi: Array = motore.frasi(p, annuncio["d"])
 		_parla(motore.nome(p) + " dice: " + " ".join(frasi).replace("«", "").replace("»", ""))
 		vista.ridisegna()
 	if sporco:
@@ -315,8 +363,13 @@ func _giorno(dt: float) -> void:
 		var frazione := 1.0 - tempo / maxf(tempo_tot, 1.0)
 		for i in motore.S["n"]:
 			if motore.G(i)["bot"] and randf() < 0.5:
-				for c in Ia.turno_giorno(motore, i, frazione):
-					motore.comando(c)
+				if motore is Classico:
+					if motore.vivo(i) and motore.S["fase"] == "giorno":
+						for c in IaClassico.turno_giorno(motore, i, frazione):
+							motore.comando(c)
+				else:
+					for c in Ia.turno_giorno(motore, i, frazione):
+						motore.comando(c)
 
 ## comandi del tavolo (bottoni sulla TV o sul telefono del capotavola)
 func comando_tavolo(k: String) -> void:
@@ -337,7 +390,7 @@ func _cambiato() -> void:
 		vista.ridisegna()
 		return
 	versione += 1
-	var d := motore.pubblico()
+	var d: Dictionary = motore.pubblico()
 	d["v"] = versione
 	d["capo"] = capotavola()
 	d["tempo"] = int(maxf(tempo, 0.0)) if motore.S["fase"] == "giorno" else -1
@@ -419,7 +472,7 @@ func _evento_rete(e: Dictionary) -> void:
 			posti[s] = {"uid": str(e["uid"]), "nome": str(e.get("nome", "?")).substr(0, 14), "foto": foto, "tex": tex}
 			vista.ridisegna()
 			if schermo == "sala":
-				opz["finti"] = mini(int(opz["finti"]), maxi(0, MAX_POSTI - posti.size()))
+				opz["finti"] = mini(int(opz["finti"]), maxi(0, max_posti() - posti.size()))
 				rete.suono("tocca")
 				_pubblica_sala()
 			elif motore != null:
@@ -454,10 +507,15 @@ func _atto(slot: int, k: String, v: String) -> void:
 					rete.suono("carta")
 		elif str(d.get("a", "")) == "dichiara" and d.get("v") is Dictionary:
 			motore.comando({"k": "dichiara", "p": i, "d": d["v"]})
+		elif str(d.get("a", "")) == "accusa":
+			motore.comando({"k": "accusa", "a": i, "b": int(d.get("b", -1))})
 		return
 	if slot != capotavola():
 		return
 	match k:
+		"modo":
+			if schermo == "sala":
+				cambia_modo(v)
 		"mazzo":
 			if schermo == "sala":
 				cambia_mazzo(v)

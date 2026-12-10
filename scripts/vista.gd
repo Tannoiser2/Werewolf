@@ -219,8 +219,12 @@ func _sala() -> void:
 	var H := size.y
 	sfondo.vai("sala")
 	var tit := scatola(true, 0)
-	tit.add_child(testo("LUPI MANNARI PER UNA NOTTE", 66, GIALLO, F_TITOLO, 0, HORIZONTAL_ALIGNMENT_CENTER))
-	tit.add_child(testo("One Night Ultimate Werewolf + Daybreak: una notte, un giorno, un voto.", 26, BIANCO, F_TESTO, 0, HORIZONTAL_ALIGNMENT_CENTER))
+	var titoli := {"notte": ["LUPI MANNARI PER UNA NOTTE", "One Night Ultimate Werewolf + Daybreak: una notte, un giorno, un voto."],
+		"ultimate": ["LUPI MANNARI", "Ultimate Werewolf: notti e giorni finché un branco non resta solo."],
+		"lupus": ["LUPUS IN TABULA", "Il classico italiano dei Lupi Mannari: notti, sospetti e ballottaggi."]}
+	var tk: String = main.opz["regole"] if main.classico() else "notte"
+	tit.add_child(testo(titoli[tk][0], 66, GIALLO, F_TITOLO, 0, HORIZONTAL_ALIGNMENT_CENTER))
+	tit.add_child(testo(titoli[tk][1], 26, BIANCO, F_TESTO, 0, HORIZONTAL_ALIGNMENT_CENTER))
 	metti(tit, Vector2(0, 14), Vector2(W, 120))
 	var alto := 146.0
 	var basso := H * 0.565
@@ -243,7 +247,7 @@ func _sala() -> void:
 	var pg := pannello()
 	var cg := scatola(true, 10)
 	var gl: Array = main.giocatori_sala()
-	cg.add_child(testo("Giocatori: %d   (da 3 a 10)" % gl.size(), 34, GIALLO, F_TITOLO, 0, HORIZONTAL_ALIGNMENT_CENTER))
+	cg.add_child(testo("Giocatori: %d   (da %d a %d)" % [gl.size(), main.min_posti(), main.max_posti()], 34, GIALLO, F_TITOLO, 0, HORIZONTAL_ALIGNMENT_CENTER))
 	var griglia := GridContainer.new()
 	griglia.columns = 2 if wg < 620 else 3
 	griglia.add_theme_constant_override("h_separation", 14)
@@ -259,45 +263,61 @@ func _sala() -> void:
 	cg.add_child(griglia)
 	if gl.size() > main.posti.size():
 		cg.add_child(testo("In grigio i giocatori finti. Tra parentesi le partite vinte stasera.", 19, TENUE, F_TESTO, 0, HORIZONTAL_ALIGNMENT_CENTER))
-	elif gl.size() < 3:
-		cg.add_child(testo("Servono almeno 3 giocatori: aggiungi giocatori finti se siete in pochi.", 21, TENUE, F_TESTO, wg - 60, HORIZONTAL_ALIGNMENT_CENTER))
+	elif gl.size() < main.min_posti():
+		cg.add_child(testo("Servono almeno %d giocatori: aggiungi giocatori finti se siete in pochi." % main.min_posti(), 21, TENUE, F_TESTO, wg - 60, HORIZONTAL_ALIGNMENT_CENTER))
 	pg.add_child(cg)
 	metti(pg, Vector2(x0, alto), Vector2(wg, 0))
 	# ---------------- opzioni
 	var po := pannello()
 	var co := scatola(true, 7)
 	var o: Dictionary = main.opz
-	co.add_child(testo("Mazzo", 28, GIALLO, F_TITOLO, 0, HORIZONTAL_ALIGNMENT_CENTER))
+	# il gioco: una notte sola, oppure il classico a più notti con uno dei due regolamenti
+	var modo := "notte" if o["modo"] == "notte" else str(o["regole"])
+	var rg := scatola(false, 8)
+	for x in [["notte", "UNA NOTTE"], ["ultimate", "ULTIMATE"], ["lupus", "LUPUS IN TABULA"]]:
+		var mm: String = x[0]
+		rg.add_child(bottone(x[1], 16, func(): main.cambia_modo(mm), true, 162 if mm != "lupus" else 164,
+			Color(0.62, 0.16, 0.12) if modo == mm else Color(0.16, 0.2, 0.32)))
+	co.add_child(rg)
+	var spiega := {"notte": "Una notte sola, carte che si scambiano, un solo voto.", "ultimate": "Classico a più notti: accuse e voto a maggioranza.", "lupus": "Classico a più notti: sospettati e ballottaggio."}
+	co.add_child(testo(spiega[modo], 18, TENUE, F_TESTO, 504, HORIZONTAL_ALIGNMENT_CENTER))
 	var rm := GridContainer.new()
 	rm.columns = 2
 	rm.add_theme_constant_override("h_separation", 8)
 	rm.add_theme_constant_override("v_separation", 8)
-	for t in ["classico", "daybreak", "misto", "scelto"]:
-		var tt: String = t
-		var b := bottone(Dati.NOMI_MAZZI[t].to_upper(), 17, func(): main.cambia_mazzo(tt), true, 248,
-			Color(0.75, 0.5, 0.08) if o["mazzo"] == t else Color(0.16, 0.2, 0.32))
+	var mazzi := [["classico", "CLASSICO"], ["daybreak", "DAYBREAK"], ["misto", "MISTO A SORPRESA"], ["scelto", "SCELTO DA VOI"]]
+	if modo != "notte":
+		mazzi = [["auto", "MAZZO CONSIGLIATO"], ["scelto", "SCELTO DA VOI"]]
+	for x in mazzi:
+		var tt: String = x[0]
+		var b := bottone(x[1], 17, func(): main.cambia_mazzo(tt), true, 248,
+			Color(0.75, 0.5, 0.08) if o["mazzo"] == tt else Color(0.16, 0.2, 0.32))
 		rm.add_child(b)
 	co.add_child(rm)
 	co.add_child(_riga_piu_meno("Giocatori finti: %d" % int(o["finti"]), func(): main.cambia_finti(-1), func(): main.cambia_finti(1)))
 	co.add_child(_riga_piu_meno("Discussione: %d minuti" % int(o["durata"]), func(): main.cambia_durata(-1), func(): main.cambia_durata(1)))
-	co.add_child(bottone("VOCE DEL NARRATORE: " + ("SÌ" if o["voce"] else "NO"), 17, func(): _voce_locale(), true, 504, Color(0.16, 0.2, 0.32)))
+	var rv := scatola(false, 8)
+	rv.add_child(bottone("VOCE: " + ("SÌ" if o["voce"] else "NO"), 17, func(): _voce_locale(), true, 248, Color(0.16, 0.2, 0.32)))
+	rv.add_child(bottone("TUTORIAL E REGOLE", 17, func(): main.apri_aiuto("tutorial", 0), true, 248, Color(0.16, 0.2, 0.32)))
+	co.add_child(rv)
 	co.add_child(bottone("INIZIA LA PARTITA", 26, main.inizia, main.puo_iniziare(), 504, Color(0.15, 0.5, 0.25)))
-	co.add_child(bottone("TUTORIAL, REGOLE E RUOLI", 17, func(): main.apri_aiuto("tutorial", 0), true, 504, Color(0.16, 0.2, 0.32)))
 	po.add_child(co)
 	metti(po, Vector2(W - 580, alto), Vector2(544, 0))
 	# ---------------- carte del mazzo: si toccano per sceglierle
-	var n := maxi(gl.size(), 3)
+	var n := maxi(gl.size(), main.min_posti())
 	var scelte: Array = main.mazzo_attuale()
-	var serve := n + 3
+	var serve := n + (0 if main.classico() else 3)
 	var y := basso + 10.0
 	var info := ""
 	if o["mazzo"] == "misto":
 		info = "Mazzo misto: %d carte a sorpresa (almeno due Lupi). Tocca una carta per scegliere tu il mazzo." % serve
+	elif main.classico():
+		info = "Carte in gioco: %d su %d (una per giocatore). Tocca una carta per aggiungerla o toglierla, più volte per averne di più." % [scelte.size(), serve]
 	else:
 		info = "Carte in gioco: %d su %d (una per giocatore e 3 al centro)%s. Tocca una carta per aggiungerla o toglierla." % [scelte.size(), serve, ", più il Lupo in più del Lupo Alfa" if "alpha_wolf" in scelte else ""]
 	var col_info := BIANCO if (o["mazzo"] == "misto" or scelte.size() == serve) else ROSSO.lightened(0.3)
 	metti(testo(info, 23, col_info, F_TESTO, W - 80, HORIZONTAL_ALIGNMENT_CENTER), Vector2(40, y), Vector2(W - 80, 34))
-	var ruoli := Dati.ruoli()
+	var ruoli: Array = Dati.ruoli() if not main.classico() else Classico.dati()[o["regole"]]["ruoli"]
 	var per_riga := 13
 	var cw := minf((W - 80) / per_riga - 10, (H - y - 70) / 2.0 / RAPPORTO - 8)
 	for k in ruoli.size():
@@ -379,6 +399,9 @@ func _tondo(tex: Texture2D, nome: String, d: float, morto := false) -> Control:
 
 # ------------------------------------------------------------------ il villaggio
 func _tavolo() -> void:
+	if main.motore is Classico:
+		_tavolo_classico()
+		return
 	var m: Motore = main.motore
 	if m == null:
 		return
@@ -621,7 +644,7 @@ func _colonna(m: Motore, x: float, y: float, w: float, h: float) -> void:
 	metti(col, Vector2(x, y), Vector2(w, h))
 
 ## una dichiarazione appena fatta, in grande
-func _annuncio(m: Motore, centro: Vector2) -> void:
+func _annuncio(m, centro: Vector2) -> void:
 	var a: Dictionary = main.annuncio
 	var p: int = a["p"]
 	var d: Dictionary = a["d"]
@@ -638,11 +661,277 @@ func _annuncio(m: Motore, centro: Vector2) -> void:
 	for t in m.frasi(p, d):
 		v.add_child(testo(t, 32 if r_id != "" else 30, BIANCO, F_TESTO, w))
 	if r_id != "":
-		v.add_child(testo(Dati.abilita(r_id), 22, Color("cfd8e8"), F_TESTO, w))
+		var ab := Dati.abilita(r_id) if m is Motore else str(Classico.ruolo(m.S["regole"], r_id).get("abilita", ""))
+		v.add_child(testo(ab, 22, Color("cfd8e8"), F_TESTO, w))
 	r.add_child(v)
 	pan.add_child(r)
 	var lx := clampf(centro.x - 420, 16, size.x - 856)
 	metti(pan, Vector2(lx, centro.y - 220), Vector2(840, 0))
+
+# ------------------------------------------------------------------ il villaggio della versione classica (più notti)
+## disposizione dei giocatori attorno al bordo, in senso orario (la stessa della versione a una notte)
+func _disponi(n: int, W: float, H: float, destra: float) -> Dictionary:
+	var lati := 0 if n <= 4 else (1 if n <= 8 else (2 if n <= 12 else 3))
+	var sopra := int(ceil((n - 2 * lati) / 2.0))
+	var sotto := n - 2 * lati - sopra
+	var area := Rect2(16, 16, W - destra - 26, H - 26)
+	var pw := 170.0
+	pw = minf(pw, (area.size.x / maxi(sopra, 1) - 16.0) / (2.35 + 0.25))
+	pw = minf(pw, (area.size.y - (lati + 1) * 10.0) / ((lati + 2) * (RAPPORTO + 0.25)))
+	var ph := pw * RAPPORTO
+	var tw := pw * 2.35
+	var r := pw * 0.25
+	var dentro := Rect2(area.position + Vector2(r, 0), area.size - Vector2(r, r))
+	var pos := []
+	for k in sopra:
+		pos.append(Vector2(dentro.position.x + (k + 0.5) * dentro.size.x / sopra - tw * 0.5, dentro.position.y))
+	var ylibero := dentro.size.y - 2.0 * ph - r
+	var ycol := dentro.position.y + ph + r
+	for k in lati:
+		pos.append(Vector2(dentro.end.x - tw, ycol + (k + 0.5) * ylibero / lati - ph * 0.5))
+	for k in sotto:
+		pos.append(Vector2(dentro.position.x + (sotto - k - 0.5) * dentro.size.x / sotto - tw * 0.5, dentro.end.y - ph))
+	for k in lati:
+		pos.append(Vector2(dentro.position.x, ycol + (lati - k - 0.5) * ylibero / lati - ph * 0.5))
+	for i in n:
+		pos[i].x = clampf(pos[i].x, dentro.position.x, dentro.end.x - tw)
+	var wc := minf(dentro.size.x - (2.0 * tw + 2.0 * r + 40.0 if lati > 0 else 80.0), 760.0)
+	return {"pos": pos, "pw": pw, "dentro": dentro, "wc": maxf(wc, 360.0), "hc": maxf(dentro.size.y - 2.0 * ph - 2.0 * r - 30.0, 260.0)}
+
+func _tavolo_classico() -> void:
+	var m: Classico = main.motore
+	var S: Dictionary = m.S
+	var W := size.x
+	var H := size.y
+	var n: int = S["n"]
+	var destra := clampf(W * (0.24 if n <= 10 else 0.22), 400.0, 470.0)
+	var d := _disponi(n, W, H, destra)
+	for i in n:
+		_posto_classico(m, i, d["pos"][i], d["pw"])
+	var dentro: Rect2 = d["dentro"]
+	var c := Vector2(dentro.position.x + dentro.size.x * 0.5, dentro.position.y + dentro.size.y * 0.5)
+	_centro_classico(m, c, d["wc"], d["hc"])
+	_colonna_classico(m, W - destra + 4, 16, destra - 20, H - 32)
+	if not main.annuncio.is_empty():
+		_annuncio(m, c)
+
+func _posto_classico(m: Classico, i: int, pos: Vector2, pw: float) -> void:
+	var S: Dictionary = m.S
+	var g: Dictionary = S["g"][i]
+	var ph := pw * RAPPORTO
+	var tw := pw * 2.35
+	var fine: bool = S["fase"] == "fine"
+	var vivo: bool = g["vivo"]
+	var v: Dictionary = S["voto"]
+	var c := Control.new()
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	metti(c, pos, Vector2(tw, ph))
+	# cornice: accusato (rosso), accusatore (oro), sospettato al ballottaggio (rosso), vincitore a fine partita
+	var col_c := Color(0, 0, 0, 0)
+	if fine:
+		col_c = GIALLO if i in S["esito"].get("vincitori", []) else Color(0, 0, 0, 0)
+	elif int(v.get("b", -1)) == i or i in S["sospetti"]:
+		col_c = ROSSO
+	elif int(v.get("a", -1)) == i:
+		col_c = GIALLO
+	if col_c.a > 0:
+		var anello := Panel.new()
+		var st := StyleBoxFlat.new()
+		st.bg_color = Color(0, 0, 0, 0)
+		st.border_color = col_c
+		st.set_border_width_all(6)
+		st.set_corner_radius_all(14)
+		st.shadow_color = col_c * Color(1, 1, 1, 0.7)
+		st.shadow_size = 14
+		anello.add_theme_stylebox_override("panel", st)
+		anello.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		c.add_child(anello)
+		anello.position = Vector2(-7, -7)
+		anello.size = Vector2(tw + 14, ph + 14)
+	var a := m.arte(m.ruolo_di(i)) if bool(g["svelato"]) else "_retro"
+	var cr := carta(a, pw)
+	cr.size = Vector2(pw, ph)
+	if not vivo:
+		cr.get_child(0).material = mat_morto()
+	c.add_child(cr)
+	if not vivo:
+		var mm := _bollino("MORTO" if not m.lupus() else "FANTASMA", int(pw * 0.15))
+		c.add_child(mm)
+		mm.position = Vector2(pw * 0.08, ph * 0.42)
+	# esito del voto su ogni giocatore (Ultimate: SÌ / NO; Lupus: per chi ha votato al ballottaggio)
+	var segno := ""
+	var fondo := Color(0.12, 0.08, 0.06, 0.92)
+	if fine:
+		pass
+	elif v.has("voti") and not v.get("aperto", false):
+		var vv: Dictionary = v["voti"]
+		if vv.has(str(i)):
+			if typeof(vv[str(i)]) == TYPE_BOOL:
+				segno = "SÌ" if vv[str(i)] else "NO"
+				fondo = Color(0.13, 0.5, 0.2, 0.96) if vv[str(i)] else Color(0.45, 0.07, 0.06, 0.96)
+			else:
+				segno = m.nome(int(vv[str(i)])).substr(0, 8)
+	elif m.domande.has(i) and S["fase"] in ["voto", "ballottaggio"]:
+		segno = "..."
+	if segno != "":
+		var ps := PanelContainer.new()
+		var ss := stile(fondo, BIANCO, 3, 14)
+		ss.content_margin_top = 0
+		ss.content_margin_bottom = 0
+		ss.content_margin_left = 6
+		ss.content_margin_right = 6
+		ps.add_theme_stylebox_override("panel", ss)
+		ps.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ps.add_child(testo(segno, int(clampf(pw * (0.28 if segno.length() <= 3 else 0.16), 18, 46)), BIANCO, F_TITOLO, 0, HORIZONTAL_ALIGNMENT_CENTER))
+		ps.custom_minimum_size = Vector2(pw * 0.86, 0)
+		c.add_child(ps)
+		ps.position = Vector2(pw * 0.07, ph * 0.18)
+	# riquadro accanto: nome, ciò che ha detto, com'è finita
+	var pq := PanelContainer.new()
+	var sq := stile(Color(0.04, 0.06, 0.12, 0.9), GIALLO_SCURO if vivo else Color(0.3, 0.3, 0.35), 2, 12)
+	sq.content_margin_left = 8
+	sq.content_margin_right = 8
+	sq.content_margin_top = 6
+	sq.content_margin_bottom = 6
+	pq.add_theme_stylebox_override("panel", sq)
+	pq.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pq.clip_contents = true
+	var lw := tw - pw - 8.0 - 16.0
+	var vb := scatola(true, 2)
+	var fn := int(clampf(pw * 0.17, 18, 28))
+	var fs := int(clampf(pw * 0.115, 14, 20))
+	vb.add_child(testo(str(g["n"]), fn, BIANCO if vivo else TENUE, F_NOME, lw))
+	if fine:
+		var vinto: bool = i in S["esito"]["vincitori"]
+		vb.add_child(testo("HA VINTO" if vinto else "ha perso", int(clampf(pw * 0.14, 16, 24)), GIALLO if vinto else TENUE, F_TITOLO, lw))
+		vb.add_child(testo("Era " + m.nome_ruolo(m.ruolo_di(i)) + ("" if vivo else (" - morto (" + str(g.get("morto_quando", "")) + ")" if not str(g.get("morto_quando", "")).begins_with("colpito") else " - " + str(g["morto_quando"]))), fs, BIANCO, F_TESTO, lw))
+	else:
+		if bool(g["svelato"]):
+			vb.add_child(testo(m.nome_ruolo(m.ruolo_di(i)), int(clampf(pw * 0.14, 16, 24)), TEAL, F_TITOLO, lw))
+		if S["dich"].has(str(i)):
+			var dd: Dictionary = S["dich"][str(i)]
+			if str(dd.get("r", "")) != "":
+				vb.add_child(testo("Dice: " + m.nome_ruolo(str(dd["r"])), int(clampf(pw * 0.13, 15, 22)), GIALLO, F_TITOLO, lw))
+			var righe := []
+			for x in dd.get("info", []):
+				var fr := m.frase_info(x).replace("«", "").replace("»", "")
+				righe.erase(fr)
+				righe.append(fr)
+			righe = righe.slice(-3)
+			if righe.size() > 0:
+				var l := testo("\n".join(righe), fs, BIANCO, F_TESTO, lw)
+				l.max_lines_visible = maxi(1, int((ph - 80) / (fs * 1.35)))
+				l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+				vb.add_child(l)
+		elif vivo:
+			vb.add_child(testo("Non ha ancora parlato", fs, TENUE, F_TESTO, lw))
+		if not vivo and not bool(g["svelato"]):
+			vb.add_child(testo("Fantasma: non parla, vota solo i sospettati", fs, TENUE, F_TESTO, lw))
+	pq.add_child(vb)
+	c.add_child(pq)
+	pq.position = Vector2(pw + 8, 0)
+	pq.size = Vector2(tw - pw - 8, ph)
+	var rr := pw * 0.25
+	var t := _tondo(main.foto_di(i), str(g["n"]), rr * 2.0, not vivo)
+	t.position = Vector2(-rr, ph - rr)
+	c.add_child(t)
+
+func _centro_classico(m: Classico, centro: Vector2, w: float, h: float) -> void:
+	var S: Dictionary = m.S
+	var nar: Dictionary = main.narrazione
+	var f: String = S["fase"]
+	var p := pannello(Color(0.04, 0.06, 0.12, 0.86), GIALLO_SCURO, 2)
+	var c := scatola(true, 10)
+	c.alignment = BoxContainer.ALIGNMENT_CENTER
+	var passo := str(S["passo"])
+	if f == "notte" and passo != "" and passo != "hunter":
+		var r := scatola(false, 18)
+		r.alignment = BoxContainer.ALIGNMENT_CENTER
+		var cw := minf(150.0, h * 0.5)
+		r.add_child(carta(m.arte(passo), cw, GIALLO, 3))
+		var v := scatola(true, 6)
+		v.add_child(testo("Notte %d - %s" % [S["notte"], m.nome_ruolo(passo)], 36, GIALLO, F_TITOLO, w - cw - 90))
+		v.add_child(testo(str(nar.get("testo", "")), 24, BIANCO, F_TESTO, w - cw - 90))
+		r.add_child(v)
+		c.add_child(r)
+	else:
+		var tit := str(nar.get("titolo", ""))
+		if tit != "":
+			c.add_child(testo(tit, 42 if w > 560 else 34, GIALLO, F_TITOLO, w - 40, HORIZONTAL_ALIGNMENT_CENTER))
+		c.add_child(testo(str(nar.get("testo", "")), 26 if w > 560 else 22, BIANCO, F_TESTO, w - 40, HORIZONTAL_ALIGNMENT_CENTER))
+	var vivi := m.vivi().size()
+	if f == "giorno":
+		var t := int(maxf(main.tempo, 0.0))
+		var cosa := "si votano i sospettati" if m.lupus() else "cala la notte"
+		c.add_child(testo(("Giorno %d - vivi: %d - %s tra %d:%02d" % [S["giorno"], vivi, cosa, t / 60, t % 60]) + ("  (in pausa)" if main.pausa else ""), 28, GIALLO, F_TITOLO, w - 40, HORIZONTAL_ALIGNMENT_CENTER))
+		if not m.lupus():
+			c.add_child(testo("Per giustiziare servono %d voti SÌ. Si accusa dal telefono (scheda VILLAGGIO)." % (vivi / 2 + 1), 20, BIANCO, F_TESTO, w - 40, HORIZONTAL_ALIGNMENT_CENTER))
+		var rb := scatola(false, 10)
+		rb.alignment = BoxContainer.ALIGNMENT_CENTER
+		rb.add_child(bottone("AL VOTO" if m.lupus() else "FINE GIORNO", 22, func(): main.comando_tavolo("voto"), true, 220, Color(0.62, 0.16, 0.12)))
+		rb.add_child(bottone("+1 MINUTO", 22, func(): main.comando_tavolo("piu"), true, 170, Color(0.16, 0.2, 0.32)))
+		rb.add_child(bottone("RIPRENDI" if main.pausa else "PAUSA", 22, func(): main.comando_tavolo("pausa"), true, 170, Color(0.16, 0.2, 0.32)))
+		c.add_child(rb)
+	elif f in ["voto", "ballottaggio", "rivela"]:
+		c.add_child(testo("Mancano %d risposte" % m.domande.size(), 30, GIALLO, F_TITOLO, w - 40, HORIZONTAL_ALIGNMENT_CENTER))
+	elif f == "fine":
+		var rb := scatola(false, 12)
+		rb.alignment = BoxContainer.ALIGNMENT_CENTER
+		rb.add_child(bottone("NUOVA PARTITA", 26, main.nuova_partita, true, 300, Color(0.15, 0.5, 0.25)))
+		c.add_child(rb)
+	p.add_child(c)
+	p.custom_minimum_size = Vector2(w, 0)
+	metti(p, Vector2(centro.x - w * 0.5, centro.y - 150), Vector2(w, 0))
+	p.resized.connect(func(): p.position.y = centro.y - p.size.y * 0.5)
+
+func _colonna_classico(m: Classico, x: float, y: float, w: float, h: float) -> void:
+	var S: Dictionary = m.S
+	var col := scatola(true, 12)
+	var fine: bool = S["fase"] == "fine"
+	if not fine:
+		var pc := pannello()
+		var cc := scatola(true, 8)
+		cc.add_child(testo("Ruoli in gioco", 28, GIALLO, F_TITOLO, w - 40, HORIZONTAL_ALIGNMENT_CENTER))
+		var gr := GridContainer.new()
+		var visti := []
+		for r in S["mazzo"]:
+			if not r in visti:
+				visti.append(r)
+		gr.columns = 6
+		gr.add_theme_constant_override("h_separation", 5)
+		gr.add_theme_constant_override("v_separation", 5)
+		var cw := (w - 40 - 5 * (gr.columns - 1)) / gr.columns
+		for r in visti:
+			var v := scatola(true, 0)
+			v.add_child(carta(m.arte(r), cw))
+			var k: int = S["mazzo"].count(r)
+			if k > 1:
+				v.add_child(testo("x%d" % k, 15, BIANCO, F_TITOLO, cw, HORIZONTAL_ALIGNMENT_CENTER))
+			gr.add_child(v)
+		cc.add_child(gr)
+		pc.add_child(cc)
+		col.add_child(pc)
+	var pd := pannello()
+	var cd := scatola(true, 4)
+	var righe: Array = S["storia"] if fine else S["log"]
+	cd.add_child(testo("Cosa è successo davvero" if fine else "Diario", 28, GIALLO, F_TITOLO, w - 40, HORIZONTAL_ALIGNMENT_CENTER))
+	for t in righe.slice(-(16 if fine else 9)):
+		cd.add_child(testo(str(t), 18 if fine else 20, BIANCO, F_TESTO, w - 40))
+	pd.add_child(cd)
+	pd.clip_contents = true
+	col.add_child(pd)
+	var sp := Control.new()
+	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col.add_child(sp)
+	var rb := scatola(false, 10)
+	rb.add_child(bottone("AIUTO", 22, func(): main.apri_aiuto("ruoli", 0), true, (w - 10) * 0.5, Color(0.16, 0.2, 0.32)))
+	rb.add_child(bottone("VOCE: " + ("SÌ" if main.opz["voce"] else "NO"), 22, func():
+		main.opz["voce"] = not main.opz["voce"]
+		if not main.opz["voce"]:
+			main.rete.parla("", false)
+		ridisegna(), true, (w - 10) * 0.5, Color(0.16, 0.2, 0.32)))
+	col.add_child(rb)
+	metti(col, Vector2(x, y), Vector2(w, h))
 
 # ------------------------------------------------------------------ aiuto sulla TV
 func aiuto_dati() -> Dictionary:
@@ -659,9 +948,13 @@ func _aiuto() -> void:
 	var fondo := ColorRect.new()
 	fondo.color = Color(0.02, 0.03, 0.07, 0.8)
 	metti(fondo, Vector2.ZERO, Vector2(W, H))
+	var cl: bool = main.classico()
+	var regole: String = main.opz["regole"]
 	var r := scatola(false, 10)
 	for s in SEZIONI_AIUTO:
 		var sez: String = s[0]
+		if cl and sez == "artefatti":
+			continue
 		var b := bottone(s[1], 22, func(): main.apri_aiuto(sez, 0), true, 0, Color(0.75, 0.5, 0.08) if A["sez"] == sez else Color(0.16, 0.2, 0.32))
 		b.custom_minimum_size = Vector2(0, 54)
 		r.add_child(b)
@@ -674,12 +967,12 @@ func _aiuto() -> void:
 	var pagine := 1
 	match str(A["sez"]):
 		"tutorial":
-			var l: Array = D["tutorial"]
+			var l: Array = D["tutorial_classico"] if cl else D["tutorial"]
 			pagine = l.size()
 			var p: Dictionary = l[clampi(int(A["pag"]), 0, pagine - 1)]
 			_pagina(area, str(p["carta"]), str(p["titolo"]), str(p["testo"]), "Passo %d di %d" % [int(A["pag"]) + 1, pagine])
 		"regole":
-			var l: Array = D["regole"]
+			var l: Array = D["regole_classico"][regole] if cl else D["regole"]
 			var per := 3
 			pagine = int(ceil(l.size() / float(per)))
 			var k := clampi(int(A["pag"]), 0, pagine - 1)
@@ -752,7 +1045,8 @@ func _pagina(area: Rect2, img: String, titolo: String, corpo: String, nota: Stri
 	metti(r, area.position, Vector2(area.size.x, ch))
 
 func _aiuto_ruoli(area: Rect2, A: Dictionary) -> void:
-	var ruoli := Dati.ruoli()
+	var cl: bool = main.classico()
+	var ruoli: Array = Classico.dati()[main.opz["regole"]]["ruoli"] if cl else Dati.ruoli()
 	var sel := str(A.get("sel", ""))
 	if sel == "":
 		sel = ruoli[0]["id"]
@@ -775,7 +1069,10 @@ func _aiuto_ruoli(area: Rect2, A: Dictionary) -> void:
 		b.pressed.connect(func(): main.aiuto_imposta(id))
 		g.add_child(b)
 	metti(g, area.position)
-	var r := Dati.r(sel)
+	var r: Dictionary = Classico.ruolo(main.opz["regole"], sel) if cl else Dati.r(sel)
+	if r.is_empty():
+		sel = ruoli[0]["id"]
+		r = ruoli[0]
 	var p := pannello()
 	var v := scatola(true, 12)
 	var w := area.size.x - gw - 70
@@ -783,16 +1080,20 @@ func _aiuto_ruoli(area: Rect2, A: Dictionary) -> void:
 	rr.add_child(carta(sel, 220, GIALLO, 3))
 	var tt := scatola(true, 6)
 	tt.add_child(testo(str(r["nome"]), 42, GIALLO, F_TITOLO, w - 270))
-	var sq := {"villaggio": "Squadra del Villaggio", "lupi": "Squadra dei Lupi Mannari", "conciatore": "Squadra a sé: il Conciatore"}
+	var sq := {"villaggio": "Squadra del Villaggio", "lupi": "Squadra dei Lupi Mannari", "conciatore": "Squadra a sé: il Conciatore", "criceto": "Gioca da solo"}
 	tt.add_child(testo(sq[r["squadra"]], 24, TEAL if r["squadra"] == "villaggio" else ROSSO.lightened(0.2), F_TITOLO, w - 270))
-	var k := Dati.notte().find(sel)
+	var ordine: Array = Classico.dati()[main.opz["regole"]]["notte"] if cl else Dati.notte()
+	var k := ordine.find(sel)
 	tt.add_child(testo(("Si sveglia di notte (%d° nell'ordine)" % (k + 1)) if k >= 0 else "Non si sveglia di notte", 21, TENUE, F_TESTO, w - 270))
-	tt.add_child(testo({"base": "Gioco base", "daybreak": "Daybreak", "bonus": "Ruolo bonus"}[r["set"]], 21, TENUE, F_TESTO, w - 270))
+	if cl:
+		tt.add_child(testo(("Nel mazzo consigliato da %d giocatori" % int(r["min"])) if int(r["min"]) > 0 else "Sempre in gioco", 21, TENUE, F_TESTO, w - 270))
+	else:
+		tt.add_child(testo({"base": "Gioco base", "daybreak": "Daybreak", "bonus": "Ruolo bonus"}[r["set"]], 21, TENUE, F_TESTO, w - 270))
 	rr.add_child(tt)
 	v.add_child(rr)
 	v.add_child(testo(str(r["abilita"]), 27, BIANCO, F_TESTO, w))
 	v.add_child(testo("Consiglio: " + str(r["consiglio"]), 23, Color("cfd8e8"), F_TESTO, w))
-	var dd: String = str(aiuto_dati()["dettagli"].get(sel, ""))
+	var dd: String = "" if cl else str(aiuto_dati()["dettagli"].get(sel, ""))
 	if dd != "":
 		v.add_child(testo(dd, 21, TENUE, F_TESTO, w))
 	p.add_child(v)
@@ -802,18 +1103,21 @@ func _aiuto_notte(area: Rect2) -> void:
 	var p := pannello()
 	var v := scatola(true, 10)
 	v.add_child(testo("L'ordine della notte", 38, GIALLO, F_TITOLO, area.size.x - 40, HORIZONTAL_ALIGNMENT_CENTER))
-	v.add_child(testo("Il Narratore chiama i ruoli in quest'ordine. Si sveglia chi ha ricevuto quella carta all'inizio, anche se nel frattempo gliel'hanno scambiata. I ruoli al centro vengono chiamati lo stesso, così nessuno capisce chi c'è davvero.", 22, BIANCO, F_TESTO, area.size.x - 40))
+	v.add_child(testo("Il Narratore chiama i ruoli in quest'ordine. Nella versione classica i ruoli si chiamano anche se sono morti, così nessuno capisce chi è ancora in gioco." if main.classico() else "Il Narratore chiama i ruoli in quest'ordine. Si sveglia chi ha ricevuto quella carta all'inizio, anche se nel frattempo gliel'hanno scambiata. I ruoli al centro vengono chiamati lo stesso, così nessuno capisce chi c'è davvero.", 22, BIANCO, F_TESTO, area.size.x - 40))
 	var g := GridContainer.new()
 	g.columns = 2
 	g.add_theme_constant_override("h_separation", 30)
 	g.add_theme_constant_override("v_separation", 6)
 	var k := 0
-	for id in Dati.notte():
+	var cl: bool = main.classico()
+	var regole: String = main.opz["regole"]
+	for id in (Classico.dati()[regole]["notte"] if cl else Dati.notte()):
 		k += 1
 		var riga := scatola(false, 10)
 		riga.add_child(carta(id, 40))
-		riga.add_child(testo("%d. %s" % [k, Dati.nome(id)], 22, GIALLO, F_TITOLO, 300))
-		riga.add_child(testo(Dati.abilita(id), 16, BIANCO, F_TESTO, (area.size.x - 80) * 0.5 - 380))
+		var rc: Dictionary = Classico.ruolo(regole, id) if cl else {}
+		riga.add_child(testo("%d. %s" % [k, rc["nome"] if cl else Dati.nome(id)], 22, GIALLO, F_TITOLO, 300))
+		riga.add_child(testo(str(rc["abilita"]) if cl else Dati.abilita(id), 16, BIANCO, F_TESTO, (area.size.x - 80) * 0.5 - 380))
 		g.add_child(riga)
 	v.add_child(g)
 	p.add_child(v)
