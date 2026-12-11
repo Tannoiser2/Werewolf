@@ -542,12 +542,12 @@ func _unhandled_input(e: InputEvent) -> void:
 ## i modelli fatti con Meshy (i ruoli del gioco base, i villici in cinque varianti e la panca)
 const VILLICI := ["villager", "villager_contadina", "villager_anziano", "villager_fornaia", "villager_ragazzo"]
 const BASE := ["villager", "werewolf", "seer", "robber", "troublemaker", "tanner", "drunk", "hunter", "mason", "insomniac", "minion", "doppelganger", "dream_wolf", "curator", "revealer",
-	"sentinel", "paranormal_investigator", "mystic_wolf", "alpha_wolf", "prince", "apprentice_seer", "village_idiot", "witch", "cursed", "aura_seer"]
+	"sentinel", "paranormal_investigator", "mystic_wolf", "alpha_wolf", "prince", "apprentice_seer", "village_idiot", "witch", "cursed", "aura_seer", "bodyguard"]
 const MODELLI := BASE + ["villager_contadina", "villager_anziano", "villager_fornaia", "villager_ragazzo", "panca"]
 ## gli altri ruoli usano il modello più simile o un Villico
 const SIMILI := {"werewolf_2": "werewolf",
 	"lt_lupo": "werewolf", "lt_villico": "villager", "lt_veggente": "seer", "lt_massone": "mason", "lt_indemoniato": "minion",
-	"lt_mitomane": "doppelganger"}
+	"lt_mitomane": "doppelganger", "lt_guardia": "bodyguard"}
 
 var n_gioc := 0
 static var _piatto_globale := false
