@@ -766,7 +766,7 @@ func etichetta_3d(i: int) -> Control:
 	var d := 68.0
 	var c := Control.new()
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	c.size = Vector2(d + 84.0, d + 38.0)
+	c.size = Vector2(d + 100.0, d + 48.0)
 	c.custom_minimum_size = c.size
 	if m == null:
 		return c
@@ -778,7 +778,7 @@ func etichetta_3d(i: int) -> Control:
 	arco.testo = str(g["n"])
 	arco.font = font(F_NOME)
 	arco.dim = 23
-	arco.raggio = d * 0.5 + 11.0
+	arco.raggio = d * 0.5 + 19.0
 	arco.centro = t.position + Vector2(d, d) * 0.5
 	arco.size = c.size
 	arco.mouse_filter = Control.MOUSE_FILTER_IGNORE

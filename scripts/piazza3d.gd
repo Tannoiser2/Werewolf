@@ -699,8 +699,7 @@ func _due_file(n: int) -> bool:
 func nuova(n: int) -> void:
 	_dentro()
 	for id in attori.keys():
-		if attori[id].has("tag"):
-			attori[id]["tag"].queue_free()
+		_togli_tag(attori[id])
 		attori[id]["nodo"].queue_free()
 	attori.clear()
 	stato.clear()
@@ -785,7 +784,7 @@ func _metti(i: int, modello: String) -> void:
 	aggiungi(id, modello, pos_v, centro())
 	if not is_nan(rot):
 		attori[id]["nodo"].rotation.y = rot
-	for k in ["idle", "vel"]:
+	for k in ["idle", "vel", "tag", "tag3d"]:
 		if vecchi.has(k):
 			attori[id][k] = vecchi[k]
 	if vecchi.get("grigio", false):
@@ -800,6 +799,8 @@ func _metti(i: int, modello: String) -> void:
 	if anim != "":
 		fai(id, anim, 0.0)
 
+## nome e selfie sopra la testa: un cartellino nella scena 3D, alla profondità del personaggio
+## (chi sta davanti lo copre), disegnato una volta in una piccola vista e sempre girato verso la camera
 func _etichette() -> void:
 	if strato_nomi == null:
 		return
@@ -808,15 +809,42 @@ func _etichette() -> void:
 			c.queue_free()
 	var sc := clampf(1.25 - 0.04 * n_gioc, 0.7, 1.0)
 	for id in attori:
-		attori[id].erase("tag")
+		_togli_tag(attori[id])
 		if id == "ombra":
 			continue
 		if etichetta_cb.is_valid():
 			var c: Control = etichetta_cb.call(int(id))
 			c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			c.scale = Vector2(sc, sc)
-			strato_nomi.add_child(c)
+			var px := 2.0
+			c.scale = Vector2(px, px)
+			c.position = Vector2.ZERO
+			var vp := SubViewport.new()
+			vp.transparent_bg = true
+			vp.disable_3d = true
+			vp.size = Vector2i(int(c.size.x * px), int(c.size.y * px))
+			vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+			vp.add_child(c)
+			var sp := Sprite3D.new()
+			sp.texture = vp.get_texture()
+			sp.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			sp.shaded = false
+			sp.double_sided = true
+			sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+			sp.pixel_size = 0.0026 * sc
+			sp.offset = Vector2(0, vp.size.y * 0.5)
+			sp.add_child(vp)
+			add_child(sp)
 			attori[id]["tag"] = c
+			attori[id]["tag3d"] = sp
+			# la foto può arrivare dopo: ridisegna il cartellino ancora un paio di volte
+			get_tree().create_timer(0.6).timeout.connect(func(): if is_instance_valid(vp): vp.render_target_update_mode = SubViewport.UPDATE_ONCE)
+			get_tree().create_timer(2.0).timeout.connect(func(): if is_instance_valid(vp): vp.render_target_update_mode = SubViewport.UPDATE_ONCE)
+
+func _togli_tag(a: Dictionary) -> void:
+	if a.has("tag3d") and is_instance_valid(a["tag3d"]):
+		a["tag3d"].queue_free()
+	a.erase("tag3d")
+	a.erase("tag")
 
 func _process(_d: float) -> void:
 	if piatto and visible:
@@ -841,10 +869,10 @@ func _process(_d: float) -> void:
 		var a: Dictionary = attori[id]
 		if a.has("bersaglio") and a.has("punta"):
 			a["punta"].bersaglio = a["bersaglio"].call()
-		if not a.has("tag"):
+		if not a.has("tag3d"):
 			continue
-		var c: Control = a["tag"]
-		if a.get("via", false):
+		var c: Sprite3D = a["tag3d"]
+		if a.get("via", false) or not a["nodo"].visible:
 			c.visible = false
 			continue
 		var p: Vector3 = a["nodo"].global_position + Vector3(0, 1.95, 0)
@@ -853,12 +881,8 @@ func _process(_d: float) -> void:
 		elif int(a["testa"]) >= 0:
 			var sk: Skeleton3D = a["sk"]
 			p = sk.global_transform * sk.get_bone_global_pose(int(a["testa"])).origin + Vector3(0, 0.05, 0)
-		if cam.is_position_behind(p):
-			c.visible = false
-			continue
 		c.visible = true
-		var sp := cam.unproject_position(p)
-		c.position = sp - Vector2(c.size.x * c.scale.x * 0.5, c.size.y * c.scale.y)
+		c.global_position = p
 	for id in _parla_fino.keys():
 		if Time.get_ticks_msec() > int(_parla_fino[id]):
 			_parla_fino.erase(id)
