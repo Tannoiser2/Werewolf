@@ -541,7 +541,7 @@ func _unhandled_input(e: InputEvent) -> void:
 # ------------------------------------------------------------------ la partita in piazza
 ## i modelli fatti con Meshy (i ruoli del gioco base, i villici in cinque varianti e la panca)
 const VILLICI := ["villager", "villager_contadina", "villager_anziano", "villager_fornaia", "villager_ragazzo"]
-const BASE := ["villager", "werewolf", "seer", "robber", "troublemaker", "tanner", "drunk", "hunter", "mason", "insomniac", "minion", "doppelganger", "dream_wolf"]
+const BASE := ["villager", "werewolf", "seer", "robber", "troublemaker", "tanner", "drunk", "hunter", "mason", "insomniac", "minion", "doppelganger", "dream_wolf", "curator", "revealer"]
 const MODELLI := BASE + ["villager_contadina", "villager_anziano", "villager_fornaia", "villager_ragazzo", "panca"]
 ## gli altri ruoli usano il modello più simile o un Villico
 const SIMILI := {"alpha_wolf": "werewolf", "mystic_wolf": "werewolf", "werewolf_2": "werewolf",
