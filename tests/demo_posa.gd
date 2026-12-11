@@ -4,11 +4,11 @@ var pz: Piazza3D
 func _ready() -> void:
 	pz = Piazza3D.new()
 	add_child(pz)
-	await pz.prepara(["villager", "seer", "robber", "werewolf", "villager_contadina", "hunter"])
+	await pz.prepara(["villager_fornaia", "villager_anziano", "robber", "werewolf", "villager_contadina", "villager_ragazzo"])
 	pz._dentro()
 	pz.n_gioc = 6
 	pz._geometria(6)
-	var nomi := ["villager", "seer", "robber", "werewolf", "villager_contadina", "hunter"]
+	var nomi := ["villager_fornaia", "villager_anziano", "robber", "werewolf", "villager_contadina", "villager_ragazzo"]
 	for k in 6:
 		pz.aggiungi(str(k), nomi[k], Vector3(-2.5 + k * 1.0, 0, 0.6), Vector3(-2.5 + k * 1.0, 0, 5))
 		var sk: Skeleton3D = pz.attori[str(k)]["nodo"].find_children("*", "Skeleton3D", true, false)[0]

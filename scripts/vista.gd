@@ -433,11 +433,22 @@ func _tondo(tex: Texture2D, nome: String, d: float, morto := false) -> Control:
 	pan.position = Vector2(-3, -3)
 	pan.size = Vector2(d + 6, d + 6)
 	if tex != null:
+		# l'immagine resta dentro il cerchio: un disco che ritaglia ciò che contiene
+		var disco := Panel.new()
+		var sd := StyleBoxFlat.new()
+		sd.bg_color = Color(0.12, 0.16, 0.28)
+		sd.set_corner_radius_all(int(d * 0.5 + 2))
+		sd.anti_aliasing = true
+		disco.add_theme_stylebox_override("panel", sd)
+		disco.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+		disco.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		disco.size = Vector2(d, d)
+		c.add_child(disco)
 		var f := figura(tex, d, d)
 		f.size = Vector2(d, d)
 		if morto:
 			f.material = mat_morto()
-		c.add_child(f)
+		disco.add_child(f)
 	else:
 		var ini := testo(nome.substr(0, 1).to_upper(), int(d * 0.55), BIANCO, F_TITOLO, 0, HORIZONTAL_ALIGNMENT_CENTER)
 		ini.size = Vector2(d, d)

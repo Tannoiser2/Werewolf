@@ -26,12 +26,14 @@ const CICLICHE := ["attesa", "sonnecchia", "fermo", "parla", "litiga", "dorme", 
 	"seduto", "sonnecchia_seduto", "abbattuto", "cammina", "corre"]
 ## posture da seduto: il bacino va sopra la panca, 22 cm dietro i piedi
 const SEDUTE := ["seduto", "sonnecchia_seduto"]
-const IDLE := ["fermo", "idle1", "idle2", "idle3", "idle4"]
+## in piedi tutti con la stessa attesa tranquilla (ognuno col suo ritmo e da un punto diverso):
+## le altre animazioni da fermo allargano le braccia e piegano le ginocchia in modo strano
+const IDLE := ["attesa"]
 const DIETRO := 0.22
 ## velocità a cui l'animazione fa avanzare i piedi (m/s): il personaggio si sposta a quella velocità, così non scivola
 var PASSO := {"cammina": 1.15, "corre": 3.3, "abbattuto": 0.55, "furtivo": 0.9}
 ## animazioni che camminano: si toglie lo spostamento del bacino e si muove il personaggio
-const CAMMINANO := ["furtivo", "balzo", "assalto", "paura", "trionfo", "no_dito", "litiga"]
+const CAMMINANO := ["furtivo", "balzo", "assalto", "paura", "trionfo", "no_dito", "litiga", "muore", "atterrato"]
 
 var cam: Camera3D
 var luce: DirectionalLight3D
@@ -704,6 +706,7 @@ func nuova(n: int) -> void:
 	_coda.clear()
 	_film_visti = 0
 	_slot.clear()
+	_ronda = false
 	ruolo_att.clear()
 	in_alto.clear()
 	morti_cambiati.emit()
@@ -767,6 +770,8 @@ func _etichette() -> void:
 	var sc := clampf(1.25 - 0.04 * n_gioc, 0.7, 1.0)
 	for id in attori:
 		attori[id].erase("tag")
+		if id == "ombra":
+			continue
 		if etichetta_cb.is_valid():
 			var c: Control = etichetta_cb.call(int(id))
 			c.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -777,6 +782,20 @@ func _etichette() -> void:
 func _process(_d: float) -> void:
 	if piatto and visible:
 		_anima_figure()
+	# chi indica qualcuno gli tiene dietro con tutto il corpo mentre cammina (il braccio non si torce)
+	for id in attori:
+		var a: Dictionary = attori[id]
+		if not a.has("segui") or not attori.has(str(a["segui"])):
+			continue
+		var n: Node3D = a["nodo"]
+		var d := pos(str(a["segui"])) - n.position
+		if Vector2(d.x, d.z).length() < 0.05:
+			continue
+		if piatto:
+			_specchia(n, pos(str(a["segui"])))
+			a["sporgi"] = -0.16 if d.x < 0 else 0.16
+		else:
+			n.rotation.y = lerp_angle(n.rotation.y, atan2(d.x, d.z), minf(1.0, _d * 5.0))
 	if strato_nomi == null or not visible:
 		return
 	for id in attori:
@@ -840,8 +859,10 @@ func indica(id: String, verso: String) -> void:
 		if verso != "" and attori.has(verso):
 			_specchia(a["nodo"], pos(verso))
 			a["sporgi"] = -0.16 if pos(verso).x < a["nodo"].position.x else 0.16
+			a["segui"] = verso
 		else:
 			a["sporgi"] = 0.0
+			a.erase("segui")
 		await get_tree().create_timer(0.3).timeout
 		return
 	var sk: Skeleton3D = a["sk"]
@@ -853,12 +874,14 @@ func indica(id: String, verso: String) -> void:
 	var pm: Punta = a["punta"]
 	var tw := create_tween()
 	if verso != "" and attori.has(verso):
+		a["segui"] = verso
 		pm.alza = false
 		a["bersaglio"] = func(): return pos(verso) + Vector3(0, 1.1, 0)
 		pm.bersaglio = a["bersaglio"].call()
 		tw.tween_property(pm, "influence", 1.0, 0.4).set_trans(Tween.TRANS_SINE)
 	else:
 		a.erase("bersaglio")
+		a.erase("segui")
 		tw.tween_property(pm, "influence", 0.0, 0.35)
 	await tw.finished
 
@@ -934,6 +957,10 @@ func sincronizza(m) -> void:
 			imposta_fondale(FONDO_FASE.get(f, "giorno"), 2.0)
 	if not pronta or attori.is_empty():
 		return
+	if f == "notte" and not in_replay:
+		_ronda_notte()
+	else:
+		_ronda = false
 	# le scene pubbliche nuove (accuse, ballottaggi, voti, morti): si recitano una dopo l'altra
 	var film: Array = S.get("film", [])
 	while _film_visti < film.size():
@@ -1067,6 +1094,11 @@ func _aspetta(b: String) -> void:
 	china(b, 1.0, 0.0)
 
 func _abbassa_e_siedi(a: String) -> void:
+	if _slot.has(a):
+		await indica(a, "")
+		await guarda(a, pos(a) + Vector3(0, 0, 3))
+		_aspetta(a)
+		return
 	await indica(a, "")
 	await _torna_a_sedere(a)
 
@@ -1083,6 +1115,12 @@ func _esegui(f: Callable, resto: Array) -> void:
 	resto[0] -= 1
 
 func _alza_e_indica(a: String, b: String) -> void:
+	if _slot.has(a):
+		# è già al centro: indica da lì, senza tornare alla panca
+		china(a, 0.0, 0.0)
+		await guarda(a, pos(b))
+		indica(a, b)
+		return
 	await alzati(a)
 	await guarda(a, pos(b))
 	indica(a, b)
@@ -1214,7 +1252,10 @@ func _recita(e: Dictionary, m, morti: Dictionary) -> void:
 				await _muori(str(b), morti)
 			await get_tree().create_timer(1.2).timeout
 		"muore":
-			await _muori(str(e["b"]), morti)
+			if not in_replay and not morti.has(int(e["b"])) and _sbranato(m, e):
+				await _attacco_ombra(str(e["b"]), morti)
+			else:
+				await _muori(str(e["b"]), morti)
 		"spara":
 			var a := str(e["a"])
 			var b := str(e["b"])
@@ -1225,6 +1266,129 @@ func _recita(e: Dictionary, m, morti: Dictionary) -> void:
 			await get_tree().create_timer(0.8).timeout
 			indica(a, "")
 			await _muori(b, morti)
+
+## morto stanotte per mano dei Lupi? (l'attacco è nel film, prima dell'alba)
+func _sbranato(m, e: Dictionary) -> bool:
+	if m == null:
+		return false
+	var film: Array = m.S.get("film", [])
+	var k := film.find(e)
+	while k > 0:
+		k -= 1
+		var x: Dictionary = film[k]
+		if str(x["t"]) in ["notte", "giorno"]:
+			return false
+		if str(x["t"]) == "attacco" and int(x.get("b", -1)) == int(e["b"]) and str(x.get("esito", "")) == "morto":
+			return true
+	return false
+
+# ------------------------------------------------------------------ la notte: l'ombra del lupo dietro le panche
+var _ronda := false
+
+func _ombra() -> String:
+	if not attori.has("ombra"):
+		aggiungi("ombra", "werewolf", Vector3(0, 0, -6), centro())
+		var a: Dictionary = attori["ombra"]
+		a["mats"] = []
+		if piatto:
+			a["tinta"] = Color(0.07, 0.06, 0.11)
+			a["mat"].set_shader_parameter("alfa", 0.0)
+		else:
+			var nero := StandardMaterial3D.new()
+			nero.albedo_color = Color(0.02, 0.02, 0.04, 0.0)
+			nero.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
+			nero.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			for x in a["nodo"].find_children("*", "MeshInstance3D", true, false):
+				var mi: MeshInstance3D = x
+				for k in mi.mesh.get_surface_count():
+					mi.set_surface_override_material(k, nero)
+			a["nero"] = nero
+			var sks: Array = a["nodo"].find_children("*", "Skeleton3D", true, false)
+			a["sk"] = sks[0]
+			a["testa"] = -1
+		a["nodo"].visible = false
+	return "ombra"
+
+## l'ombra compare (on) o svanisce
+func _ombra_vista(on: bool, t := 1.0) -> void:
+	var a: Dictionary = attori[_ombra()]
+	var n: Node3D = a["nodo"]
+	if on:
+		n.visible = true
+	var tw := create_tween()
+	if piatto:
+		var m: ShaderMaterial = a["mat"]
+		tw.tween_method(func(v): m.set_shader_parameter("alfa", v), float(m.get_shader_parameter("alfa")), 1.0 if on else 0.0, t)
+	else:
+		var nero: StandardMaterial3D = a["nero"]
+		tw.tween_property(nero, "albedo_color:a", 0.88 if on else 0.0, t)
+	await tw.finished
+	if not on and is_instance_valid(n):
+		n.visible = false
+
+## dove passeggia l'ombra: dietro l'ultima fila
+func _dietro_z() -> float:
+	return centro_c.z - raggio - (3.8 if _due_file(n_gioc) else 2.4)
+
+## mentre tutti dormono, l'ombra del lupo va su e giù dietro le panche
+func _ronda_notte() -> void:
+	if _ronda:
+		return
+	_ronda = true
+	var id := _ombra()
+	var n: Node3D = attori[id]["nodo"]
+	var verso := 1.0 if randf() < 0.5 else -1.0
+	n.position = Vector3(-verso * (larghezza + 1.6), 0, _dietro_z())
+	_ombra_vista(true, 1.5)
+	while _ronda and visible and attori.has(id):
+		var x := randf_range(0.2, 1.0) * (larghezza + 0.6) * verso
+		await cammina(id, Vector3(x, 0, _dietro_z() + randf_range(-0.3, 0.3)), "furtivo", 0.9)
+		if not _ronda or not attori.has(id) or attori[id].get("attacca", false):
+			break
+		await guarda(id, centro())
+		fai(id, "fermo", 0.4)
+		await get_tree().create_timer(randf_range(0.8, 2.0)).timeout
+		verso = -verso
+	if attori.has(id) and not attori[id].get("attacca", false):
+		_ombra_vista(false, 1.2)
+
+## l'alba di una vittima dei Lupi: l'ombra arriva da dietro, ulula e le salta addosso
+func _attacco_ombra(b: String, morti: Dictionary) -> void:
+	if not attori.has(b):
+		return
+	_ronda = false
+	var id := _ombra()
+	var a: Dictionary = attori[id]
+	a["attacca"] = true
+	var n: Node3D = a["nodo"]
+	var vp := pos(b)
+	var fuori := vp - centro_c
+	fuori.y = 0
+	fuori = fuori.normalized() if fuori.length() > 0.05 else Vector3(0, 0, -1)
+	if not n.visible:
+		n.position = vp + fuori * 4.5
+		_ombra_vista(true, 0.8)
+	await cammina(id, vp + fuori * 2.0, "furtivo", 0.9)
+	await guarda(id, vp)
+	await fai_e_aspetta(id, "ululato", 1.3)
+	await cammina(id, vp + fuori * 1.0, "corre", 4.0)
+	fai(id, "assalto", 0.1)
+	var tw := _sposta(id)
+	tw.tween_property(n, "position", vp + fuori * 0.35, 0.5)
+	await get_tree().create_timer(0.45).timeout
+	_flash()
+	_scuoti()
+	morti[int(b)] = true
+	_slot.erase(b)
+	china(b, 0.0, 0.0)
+	_guarda(attori[b]["nodo"], n.position)
+	fai(b, "atterrato", 0.1)
+	await get_tree().create_timer(1.4).timeout
+	# l'ombra torna nel buio
+	cammina(id, vp + fuori * 5.0, "corre", 3.0)
+	_ombra_vista(false, 1.0)
+	await _sparisci(b, 0.8)
+	a["attacca"] = false
 
 func _prossimo_muore(m, e: Dictionary, b: int) -> bool:
 	var film: Array = m.S.get("film", [])
@@ -1541,10 +1705,12 @@ func prova() -> void:
 		imposta_fondale("notte", 1.5)
 		for id in attori:
 			fai(id, "sonnecchia_seduto", 0.8)
-		await get_tree().create_timer(2.5).timeout
-		await _attacco({"b": vitt, "l": [int(lupo)], "esito": "morto"}, {})
+		_ronda_notte()
+		await get_tree().create_timer(7.0).timeout
+		_ronda = false
 		imposta_fondale("alba", 2.0)
-		await get_tree().create_timer(2.0).timeout
+		await _attacco_ombra(vitt, {})
+		await get_tree().create_timer(1.0).timeout
 		imposta_fondale("giorno", 1.5)
 		for id in attori:
 			if id != vitt:
@@ -1677,7 +1843,7 @@ func _anima_figure() -> void:
 		var sy := 1.0 + 0.012 * sin(c * 2.4)
 		var sx := 1.0
 		match an:
-			"seduto", "fermo", "idle1", "idle2", "idle3", "idle4":
+			"seduto", "fermo", "idle1", "idle2", "idle3", "idle4", "attesa":
 				rz += 0.02 * sin(c * 0.9)
 			"sonnecchia_seduto", "sonnecchia", "dorme":
 				rz += 0.07 + 0.015 * sin(c * 0.6)
