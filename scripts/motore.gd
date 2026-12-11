@@ -305,9 +305,19 @@ func comando(c: Dictionary) -> void:
 			if p < 0 or p >= S["n"]:
 				return
 			var d: Dictionary = c.get("d", {})
+			# si annuncia solo ciò che è nuovo
+			var gia: Dictionary = S["dich"].get(str(p), {})
+			var nuove := []
+			for x in d.get("info", []):
+				if not x in gia.get("info", []) and not x in nuove:
+					nuove.append(x)
+			var r_n := str(d.get("r", ""))
+			if r_n == str(gia.get("r", "")):
+				r_n = ""
+			d = {"r": r_n, "info": nuove}
 			if not Dati.r(str(d.get("r", ""))).is_empty() or (d.get("info", []) as Array).size() > 0:
 				var vecchia: Dictionary = S["dich"].get(str(p), {})
-				var nuova := {"r": str(d.get("r", vecchia.get("r", ""))), "info": vecchia.get("info", []).duplicate()}
+				var nuova := {"r": str(d["r"]) if str(d["r"]) != "" else str(vecchia.get("r", "")), "info": vecchia.get("info", []).duplicate()}
 				for x in d.get("info", []):
 					if nuova["info"].size() < 6:
 						nuova["info"].append(x)

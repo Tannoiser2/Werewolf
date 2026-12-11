@@ -268,6 +268,17 @@ func comando(c: Dictionary) -> void:
 				return
 			var d: Dictionary = c.get("d", {})
 			var vecchia: Dictionary = S["dich"].get(str(p), {})
+			# si annuncia solo ciò che è nuovo: ripetere il ruolo o un'informazione già detta non serve
+			var nuove := []
+			for x in d.get("info", []):
+				if not x in vecchia.get("info", []) and not x in nuove:
+					nuove.append(x)
+			var r_nuovo := str(d.get("r", ""))
+			if r_nuovo == str(vecchia.get("r", "")):
+				r_nuovo = ""
+			if r_nuovo == "" and nuove.is_empty():
+				return
+			d = {"r": r_nuovo, "info": nuove}
 			var nuova := {"r": str(d.get("r", "")) if str(d.get("r", "")) != "" else str(vecchia.get("r", "")), "info": vecchia.get("info", []).duplicate()}
 			for x in d.get("info", []):
 				if nuova["info"].size() < 8:

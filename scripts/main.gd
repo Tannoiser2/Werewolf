@@ -239,6 +239,18 @@ func _attendi(s: float) -> void:
 	while opz["voce"] and rete.parla_occupato() and extra < 8.0 and not veloce:
 		await get_tree().create_timer(0.25).timeout
 		extra += 0.25
+	# con la piazza animata la partita aspetta che le scene (accuse, voti, morti) siano finite:
+	# così la narrazione non va avanti mentre in piazza si sta ancora votando
+	var scena := 0.0
+	while vista_3d() and piazza.pronta and scena < 90.0:
+		if motore != null:
+			piazza.sincronizza(motore)
+			if not piazza.occupata(motore):
+				break
+		else:
+			break
+		await get_tree().create_timer(0.25).timeout
+		scena += 0.25
 
 func nuova_partita() -> void:
 	motore = null

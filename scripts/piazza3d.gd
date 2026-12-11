@@ -957,7 +957,7 @@ func sincronizza(m) -> void:
 			imposta_fondale(FONDO_FASE.get(f, "giorno"), 2.0)
 	if not pronta or attori.is_empty():
 		return
-	if f == "notte" and not in_replay:
+	if f == "notte" and not in_replay and not in_scena and _coda.is_empty():
 		_ronda_notte()
 	else:
 		_ronda = false
@@ -1028,8 +1028,21 @@ func _torna_e(id: String, anim: String) -> void:
 	await _torna_a_sedere(id)
 	fai(id, anim, 0.8)
 
+## la piazza sta ancora recitando (o ha scene pubbliche da recitare)?
+func occupata(m) -> bool:
+	if not pronta or attori.is_empty() or in_replay:
+		return false
+	if in_scena or not _coda.is_empty():
+		return true
+	var film: Array = m.S.get("film", [])
+	for k in range(_film_visti, film.size()):
+		if str(film[k]["t"]) in ["sospetti", "ballottaggio", "voti", "voto_finale", "muore", "spara"]:
+			return true
+	return false
+
 func _regia(m) -> void:
 	in_scena = true
+	_ronda = false
 	var morti := {}
 	while not _coda.is_empty():
 		var e: Dictionary = _coda.pop_front()
@@ -2001,11 +2014,20 @@ class Punta extends SkeletonModifier3D:
 				var verso := t - spd
 				verso -= _assi[0] * verso.dot(_assi[0])
 				verso = verso.normalized() if verso.length() > 0.01 else _assi[2]
-				t = spd + _assi[0] * 1.6 - _assi[1] * 0.22 + verso * 0.3
-		for nome in ossa:
-			var b := sk.find_bone(nome)
-			if b >= 0:
-				Piazza3D._verso(sk, b, t)
+				# mano alzata «da voto»: il braccio sale di lato a 45 gradi, l'avambraccio va dritto in su
+				# (un braccio tutto verticale tira su maniche e mantelli in modo innaturale)
+				var t1: Vector3 = spd + _assi[0] * 0.55 - _assi[1] * 0.45 + verso * 0.25
+				Piazza3D._verso(sk, sd, t1)
+				for nome in [ossa[1], ossa[2]]:
+					var b := sk.find_bone(nome)
+					if b >= 0:
+						var o := sk.get_bone_global_pose(b).origin
+						Piazza3D._verso(sk, b, o + _assi[0] * 1.0 + verso * 0.08)
+		else:
+			for nome in ossa:
+				var b := sk.find_bone(nome)
+				if b >= 0:
+					Piazza3D._verso(sk, b, t)
 		# l'altro braccio giù, appena staccato dal fianco
 		var sp := sk.find_bone(sinistro[0])
 		if sp < 0:
