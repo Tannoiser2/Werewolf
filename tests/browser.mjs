@@ -72,6 +72,7 @@ await tv.waitForTimeout(2500);
 await foto_tv('sala');
 await tel[0].screenshot({ path: `${out}/${P}_tel0_sala.png` });
 await tel[1].screenshot({ path: `${out}/${P}_tel1_sala.png` });
+await tv.waitForTimeout(Number(process.env.PRIMA || 0) * 1000);
 await tel[0].click('[data-k="via"]');
 const t0 = Date.now();
 const visti = {};
@@ -148,6 +149,7 @@ while (Date.now() - t0 < DURATA && !fine) {
     const v = await tel[0].evaluate(() => document.querySelector('.fase .t')?.textContent || '');
     if (/voto/.test(v)) { visti.tv_voto = 1; await tv.waitForTimeout(1500); await foto_tv('voto'); }
   }
+  if (process.env.OGNI) { const k = Math.floor((Date.now() - t0) / (1000 * Number(process.env.OGNI))); if (!visti['ogni' + k]) { visti['ogni' + k] = 1; await foto_tv('t' + String(k).padStart(3, '0')); } }
   await new Promise((r) => setTimeout(r, 200));
 }
 await tv.waitForTimeout(2500);

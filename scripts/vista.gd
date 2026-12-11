@@ -379,6 +379,20 @@ func _bollino(t: String, dim: int) -> PanelContainer:
 	p.add_child(testo(t, dim, BIANCO, F_TITOLO))
 	return p
 
+## sulla carta: il ruolo che il giocatore dice di avere (non è detto che sia vero)
+func _bollino_dice(pw: float, ph: float) -> PanelContainer:
+	var p := PanelContainer.new()
+	var s := stile(Color(0.55, 0.4, 0.05, 0.95), BIANCO, 2, 20)
+	s.content_margin_left = 8
+	s.content_margin_right = 8
+	s.content_margin_top = 0
+	s.content_margin_bottom = 0
+	p.add_theme_stylebox_override("panel", s)
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(testo("DICE", int(clampf(pw * 0.14, 14, 24)), BIANCO, F_TITOLO))
+	p.position = Vector2(pw * 0.42, ph * 0.83)
+	return p
+
 func _riga_piu_meno(t: String, meno: Callable, piu: Callable) -> HBoxContainer:
 	var r := scatola(false, 10)
 	r.add_child(bottone("-", 20, meno, true, 64, Color(0.16, 0.2, 0.32)))
@@ -487,13 +501,21 @@ func _posto(m: Motore, i: int, pos: Vector2, pw: float, fine: bool) -> void:
 		col_c = GIALLO if i in S["esito"].get("vincitori", []) else Color(0.35, 0.35, 0.4)
 	# la carta: coperta, scoperta dal Rivelatore, o a fine partita quella finale
 	var a := "_retro"
+	var dice := false
 	if fine or i in S["scoperte"]:
 		a = m.carta(i)["a"]
-	var cr := carta(a, pw, col_c if fine else (TEAL if i in S["scoperte"] else Color(0, 0, 0, 0)), 4 if (fine or i in S["scoperte"]) else 0)
+	elif S["dich"].has(str(i)) and str(S["dich"][str(i)].get("r", "")) != "":
+		# la carta del ruolo che ha dichiarato
+		a = str(S["dich"][str(i)]["r"])
+		dice = true
+	var bordo_c := col_c if fine else (TEAL if i in S["scoperte"] else (GIALLO if dice else Color(0, 0, 0, 0)))
+	var cr := carta(a, pw, bordo_c, 4 if (fine or i in S["scoperte"]) else (3 if dice else 0))
 	cr.size = Vector2(pw, ph)
 	if morto:
 		cr.get_child(0).material = mat_morto()
 	c.add_child(cr)
+	if dice:
+		c.add_child(_bollino_dice(pw, ph))
 	if i in S["scudi"]:
 		var sc := figura(load("res://assets/carte/_scudo.webp"), pw * 0.42, pw * 0.42)
 		sc.size = Vector2(pw * 0.42, pw * 0.42)
@@ -678,7 +700,7 @@ func _annuncio(m, centro: Vector2) -> void:
 	var r := scatola(false, 24)
 	var r_id := str(d.get("r", ""))
 	if r_id != "":
-		r.add_child(carta(r_id, 230, GIALLO, 3))
+		r.add_child(carta(m.arte(r_id) if m is Classico else r_id, 230, GIALLO, 3))
 	else:
 		r.add_child(_tondo(main.foto_di(p), m.nome(p), 160))
 	var v := scatola(true, 10)
@@ -789,8 +811,82 @@ func _tavolo_3d() -> void:
 	_alto_c.add_child(rb2)
 	rb2.position = Vector2(W - 540, H - 62)
 	rb2.size = Vector2(526, 48)
+	_morti_in_alto(m, W, minf(W * 0.62, 1000.0))
 	if not main.annuncio.is_empty() and not replay:
 		_annuncio_3d(m)
+
+func ritratto_img(r: String) -> Texture2D:
+	var k := "r_" + r
+	if not _img.has(k):
+		var p := "res://assets/ritratti/%s.webp" % r
+		_img[k] = load(p) if ResourceLoader.exists(p) else null
+	return _img[k]
+
+var _medaglie_viste := {}
+## i morti lasciano la piazza: il loro ritratto in un tondo in alto, ai lati del riquadro della narrazione
+func _morti_in_alto(m, W: float, wpan: float) -> void:
+	var pz: Piazza3D = main.piazza
+	if pz == null or pz.in_alto.is_empty():
+		_medaglie_viste.clear()
+		return
+	var S: Dictionary = m.S
+	var d := clampf(size.y * 0.072, 58.0, 84.0)
+	var passo := d + 26.0
+	var libero := (W - wpan) * 0.5 - 18.0
+	var per_riga := maxi(1, int(libero / passo))
+	var conta := [0, 0]
+	for j in pz.in_alto.size():
+		var id: String = pz.in_alto[j]
+		var i := int(id)
+		if i >= int(S["n"]):
+			continue
+		var lato := j % 2
+		var k: int = conta[lato]
+		conta[lato] += 1
+		var col := k % per_riga
+		var riga := k / per_riga
+		var x: float
+		if lato == 0:
+			x = (W - wpan) * 0.5 - 18.0 - (col + 1) * passo
+		else:
+			x = (W + wpan) * 0.5 + 18.0 + col * passo
+		var y := 10.0 + riga * (d + 46.0)
+		var g: Dictionary = S["g"][i]
+		var c := Control.new()
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var r := str(pz.ruolo_att.get(id, "villager"))
+		var t := _tondo(ritratto_img(Piazza3D.ritratto_di(r)), str(g["n"]), d, true)
+		t.position = Vector2((passo - d) * 0.5, 0)
+		c.add_child(t)
+		var nm := testo(str(g["n"]), 16, BIANCO, F_NOME, passo, HORIZONTAL_ALIGNMENT_CENTER)
+		nm.autowrap_mode = TextServer.AUTOWRAP_OFF
+		nm.clip_text = true
+		nm.position = Vector2(0, d + 4)
+		nm.size = Vector2(passo, 22)
+		nm.add_theme_color_override("font_outline_color", Color(0, 0, 0))
+		nm.add_theme_constant_override("outline_size", 6)
+		c.add_child(nm)
+		var svelato: bool = S["fase"] == "fine" or (m is Classico and bool(g.get("svelato", false)))
+		if svelato:
+			var rr := testo(_nome_ruolo(m, m.ruolo_finale(i) if m is Motore else m.ruolo_di(i)), 13, GIALLO, F_TITOLO, passo, HORIZONTAL_ALIGNMENT_CENTER)
+			rr.autowrap_mode = TextServer.AUTOWRAP_OFF
+			rr.clip_text = true
+			rr.position = Vector2(0, d + 24)
+			rr.size = Vector2(passo, 18)
+			rr.add_theme_color_override("font_outline_color", Color(0, 0, 0))
+			rr.add_theme_constant_override("outline_size", 5)
+			c.add_child(rr)
+		_alto_c.add_child(c)
+		c.position = Vector2(x, y)
+		c.size = Vector2(passo, d + 44)
+		if not _medaglie_viste.has(id):
+			_medaglie_viste[id] = true
+			c.pivot_offset = Vector2(passo * 0.5, d * 0.5)
+			c.scale = Vector2(0.2, 0.2)
+			c.modulate.a = 0.0
+			var tw := c.create_tween().set_parallel()
+			tw.tween_property(c, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			tw.tween_property(c, "modulate:a", 1.0, 0.3)
 
 ## la dichiarazione sale dal basso davanti ai personaggi e poi scende via
 func _annuncio_3d(m) -> void:
@@ -803,7 +899,7 @@ func _annuncio_3d(m) -> void:
 	var r := scatola(false, 20)
 	var r_id := str(d.get("r", ""))
 	if r_id != "":
-		r.add_child(carta(r_id, 150, GIALLO, 3))
+		r.add_child(carta(m.arte(r_id) if m is Classico else r_id, 150, GIALLO, 3))
 	else:
 		r.add_child(_tondo(main.foto_di(p), m.nome(p), 110))
 	var v := scatola(true, 6)
@@ -918,11 +1014,18 @@ func _posto_classico(m: Classico, i: int, pos: Vector2, pw: float) -> void:
 		anello.position = Vector2(-7, -7)
 		anello.size = Vector2(tw + 14, ph + 14)
 	var a := m.arte(m.ruolo_di(i)) if bool(g["svelato"]) else "_retro"
-	var cr := carta(a, pw)
+	var dice := false
+	if not bool(g["svelato"]) and S["dich"].has(str(i)) and str(S["dich"][str(i)].get("r", "")) != "":
+		# la carta del ruolo che ha dichiarato
+		a = m.arte(str(S["dich"][str(i)]["r"]))
+		dice = true
+	var cr := carta(a, pw, GIALLO if dice else (TEAL if bool(g["svelato"]) and not fine else Color(0, 0, 0, 0)), 3 if (dice or (bool(g["svelato"]) and not fine)) else 0)
 	cr.size = Vector2(pw, ph)
 	if not vivo:
 		cr.get_child(0).material = mat_morto()
 	c.add_child(cr)
+	if dice:
+		c.add_child(_bollino_dice(pw, ph))
 	if not vivo:
 		var mm := _bollino("MORTO" if not m.lupus() else "FANTASMA", int(pw * 0.15))
 		c.add_child(mm)

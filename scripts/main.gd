@@ -595,6 +595,7 @@ func attiva_3d(on: bool) -> void:
 		piazza.piatto = bool(opz["piatto"])
 		Piazza3D._piatto_globale = piazza.piatto
 		piazza.etichetta_cb = vista.etichetta_3d
+		piazza.morti_cambiati.connect(vista.ridisegna)
 		get_tree().root.add_child.call_deferred(piazza)
 		await piazza.ready
 		piazza.mostra(false)
