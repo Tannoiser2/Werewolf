@@ -540,7 +540,7 @@ func _dentro() -> void:
 ## il semicerchio si apre di più e si allarga con il numero di giocatori (circa 85 cm a testa)
 func _geometria(n: int) -> void:
 	# un semicerchio schiacciato: largo quanto serve, ma poco profondo, così nessuno finisce lontano sul fondale
-	larghezza = clampf((0.42 if piatto else 0.36) * n, 1.8, 4.4 if piatto else 3.9)
+	larghezza = clampf((0.3 if _due_file(n) else (0.42 if piatto else 0.36)) * n, 1.8, 4.4 if piatto else 3.9)
 	raggio = clampf(0.2 * n, 1.2, 1.9)
 	centro_c = Vector3(0, 0, 0.7)
 	lontano = maxf(1.0, (1.5 * larghezza + 1.3) / 5.4)
@@ -552,7 +552,11 @@ func _angolo(i: int, n: int) -> float:
 
 func posto(i: int, n: int) -> Vector3:
 	var a := _angolo(i, n)
-	return centro_c + Vector3(sin(a) * larghezza, 0, -cos(a) * raggio)
+	var p := centro_c + Vector3(sin(a) * larghezza, 0, -cos(a) * raggio)
+	if _due_file(n) and i % 2 == 1:
+		# la fila dietro: un po' più indietro e più larga, negli spazi tra quelli davanti
+		p = centro_c + Vector3(sin(a) * (larghezza + 0.5), 0, -cos(a) * (raggio + 1.4) - 0.4)
+	return p
 
 func centro() -> Vector3:
 	return centro_c
@@ -566,7 +570,8 @@ func _panche() -> void:
 	for b in panche:
 		b.queue_free()
 	panche.clear()
-	if not modelli.has("panca"):
+	# con due file di figure in piedi le panche coprirebbero le gambe di quelle dietro
+	if not modelli.has("panca") or _due_file(n_gioc):
 		return
 	var modello: Node3D = modelli["panca"]
 	var bb := AABB()
@@ -575,18 +580,28 @@ func _panche() -> void:
 		var ab: AABB = m.transform * m.mesh.get_aabb()
 		bb = ab if primo else bb.merge(ab)
 		primo = false
-	var k := 0
-	while k < n_gioc:
-		var a := posto(k, n_gioc)
-		var b := posto(k + 1, n_gioc) if k + 1 < n_gioc else a
+	# le panche uniscono due posti vicini della stessa fila
+	var file := [range(n_gioc)]
+	if _due_file(n_gioc):
+		file = [range(0, n_gioc, 2), range(1, n_gioc, 2)]
+	var coppie := []
+	for f in file:
+		var j := 0
+		while j < f.size():
+			coppie.append([f[j], f[j + 1] if j + 1 < f.size() else -1])
+			j += 2
+	for cp in coppie:
+		var a := posto(cp[0], n_gioc)
+		var ha_b: bool = int(cp[1]) >= 0
+		var b := posto(cp[1], n_gioc) if ha_b else a
 		var mezzo := (a + b) * 0.5
 		var fuori := (mezzo - centro_c)
 		fuori.y = 0
 		fuori = fuori.normalized()
-		var tang := (b - a) if k + 1 < n_gioc else Vector3(fuori.z, 0, -fuori.x)
+		var tang := (b - a) if ha_b else Vector3(fuori.z, 0, -fuori.x)
 		tang.y = 0
 		tang = tang.normalized()
-		var lung := (a.distance_to(b) + 0.75) if k + 1 < n_gioc else 0.85
+		var lung := (a.distance_to(b) + 0.75) if ha_b else 0.85
 		var nodo := Node3D.new()
 		add_child(nodo)
 		nodo.position = mezzo + fuori * DIETRO * 0.9
@@ -596,7 +611,10 @@ func _panche() -> void:
 		copia.scale = Vector3(lung / maxf(bb.size.x, 0.01), 0.47 / maxf(bb.size.y, 0.01), 0.46 / maxf(bb.size.z, 0.01))
 		copia.position = -Vector3(bb.get_center().x * copia.scale.x, bb.position.y * copia.scale.y, bb.get_center().z * copia.scale.z)
 		panche.append(nodo)
-		k += 2
+
+## con le figure dipinte e tanti giocatori si sta su due file sfalsate
+func _due_file(n: int) -> bool:
+	return piatto and n > 9
 
 # ------------------------------------------------------------------ una partita nuova: tutti seduti in piazza come Villici
 func nuova(n: int) -> void:
