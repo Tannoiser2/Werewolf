@@ -379,6 +379,17 @@ func _bollino(t: String, dim: int) -> PanelContainer:
 	p.add_child(testo(t, dim, BIANCO, F_TITOLO))
 	return p
 
+## la carta di un giocatore: i Villici in piazza sono di cinque tipi, e la carta mostra il suo
+func arte_giocatore(_m, i: int, a: String) -> String:
+	if not a in ["villager", "lt_villico"]:
+		return a
+	if main.opz.get("tre_d", false) and main.opz.get("piatto", false):
+		return a
+	var v: String = Piazza3D.VILLICI[(i * 3 + 1) % Piazza3D.VILLICI.size()]
+	if v == "villager":
+		return a
+	return a + "_" + v.substr(9)
+
 ## sulla carta: il ruolo che il giocatore dice di avere (non è detto che sia vero)
 func _bollino_dice(pw: float, ph: float) -> PanelContainer:
 	var p := PanelContainer.new()
@@ -508,6 +519,7 @@ func _posto(m: Motore, i: int, pos: Vector2, pw: float, fine: bool) -> void:
 		# la carta del ruolo che ha dichiarato
 		a = str(S["dich"][str(i)]["r"])
 		dice = true
+	a = arte_giocatore(m, i, a)
 	var bordo_c := col_c if fine else (TEAL if i in S["scoperte"] else (GIALLO if dice else Color(0, 0, 0, 0)))
 	var cr := carta(a, pw, bordo_c, 4 if (fine or i in S["scoperte"]) else (3 if dice else 0))
 	cr.size = Vector2(pw, ph)
@@ -700,7 +712,7 @@ func _annuncio(m, centro: Vector2) -> void:
 	var r := scatola(false, 24)
 	var r_id := str(d.get("r", ""))
 	if r_id != "":
-		r.add_child(carta(m.arte(r_id) if m is Classico else r_id, 230, GIALLO, 3))
+		r.add_child(carta(arte_giocatore(m, p, m.arte(r_id) if m is Classico else r_id), 230, GIALLO, 3))
 	else:
 		r.add_child(_tondo(main.foto_di(p), m.nome(p), 160))
 	var v := scatola(true, 10)
@@ -720,44 +732,63 @@ func _annuncio(m, centro: Vector2) -> void:
 func _nome_ruolo(m, r: String) -> String:
 	return m.nome_ruolo(r) if m is Classico else Dati.nome(r)
 
-## nome e selfie sopra la testa di un personaggio in piazza
+## nome e selfie sopra la testa di un personaggio in piazza: il tondo con la foto (o l'iniziale)
+## e sopra il nome scritto lungo la curva del cerchio
 func etichetta_3d(i: int) -> Control:
 	var m = main.motore
-	var pan := PanelContainer.new()
-	var st := stile(Color(0.04, 0.06, 0.12, 0.82), GIALLO_SCURO, 2, 26)
-	st.content_margin_left = 4
-	st.content_margin_right = 12
-	st.content_margin_top = 3
-	st.content_margin_bottom = 3
-	pan.add_theme_stylebox_override("panel", st)
+	var d := 68.0
+	var c := Control.new()
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.size = Vector2(d + 84.0, d + 38.0)
+	c.custom_minimum_size = c.size
 	if m == null:
-		return pan
-	var S: Dictionary = m.S
-	var g: Dictionary = S["g"][i]
-	var morto: bool = (not bool(g.get("vivo", true))) if m is Classico else (S["fase"] == "fine" and i in S.get("morti", []))
-	var r := scatola(false, 8)
-	r.add_child(_tondo(main.foto_di(i), str(g["n"]), 46, morto))
-	var v := scatola(true, 0)
-	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	var nm := testo(str(g["n"]), 20, BIANCO if not morto else TENUE, F_NOME)
-	nm.custom_minimum_size.x = 90
-	v.add_child(nm)
-	var sotto := ""
-	if S["fase"] == "fine":
-		sotto = "era " + _nome_ruolo(m, m.ruolo_finale(i) if m is Motore else m.ruolo_di(i))
-	elif m is Classico and bool(g.get("svelato", false)):
-		sotto = _nome_ruolo(m, m.ruolo_di(i))
-	elif S["dich"].has(str(i)) and str(S["dich"][str(i)].get("r", "")) != "":
-		sotto = "dice: " + _nome_ruolo(m, str(S["dich"][str(i)]["r"]))
-	if sotto != "":
-		var l := testo(sotto, 15, GIALLO, F_TITOLO)
-		l.custom_minimum_size.x = 90
-		v.add_child(l)
-	r.add_child(v)
-	pan.add_child(r)
-	pan.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return pan
+		return c
+	var g: Dictionary = m.S["g"][i]
+	var t := _tondo(main.foto_di(i), str(g["n"]), d)
+	t.position = Vector2((c.size.x - d) * 0.5, c.size.y - d - 3.0)
+	c.add_child(t)
+	var arco := NomeArco.new()
+	arco.testo = str(g["n"])
+	arco.font = font(F_NOME)
+	arco.dim = 23
+	arco.raggio = d * 0.5 + 11.0
+	arco.centro = t.position + Vector2(d, d) * 0.5
+	arco.size = c.size
+	arco.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.add_child(arco)
+	return c
 
+## un testo scritto lungo un arco di cerchio, sopra il centro
+class NomeArco extends Control:
+	var testo := ""
+	var font: Font
+	var dim := 18
+	var raggio := 40.0
+	var centro := Vector2.ZERO
+	func _draw() -> void:
+		if font == null or testo == "":
+			return
+		var larg := []
+		var tot := 0.0
+		for ch in testo:
+			var w := font.get_string_size(ch, HORIZONTAL_ALIGNMENT_LEFT, -1, dim).x
+			larg.append(w)
+			tot += w
+		# angolo totale (al massimo poco più di mezzo cerchio)
+		var r := maxf(raggio, tot / 3.4)
+		var ang := -tot / r * 0.5
+		var asc := font.get_ascent(dim) * 0.35
+		for k in testo.length():
+			var w: float = larg[k]
+			var a := ang + w / r * 0.5
+			var p := centro + Vector2(sin(a), -cos(a)) * r
+			draw_set_transform(p, a)
+			draw_char_outline(font, Vector2(-w * 0.5, asc), testo[k], dim, 7, Color(0.03, 0.04, 0.08))
+			draw_char(font, Vector2(-w * 0.5, asc), testo[k], dim, Color("fff6e6"))
+			ang += w / r
+		draw_set_transform(Vector2.ZERO, 0.0)
+
+var _sotto_narra := 120.0
 func _tavolo_3d() -> void:
 	var m = main.motore
 	var S: Dictionary = m.S
@@ -799,6 +830,9 @@ func _tavolo_3d() -> void:
 		_alto_c.add_child(p)
 		p.position = Vector2((W - w) * 0.5, 14)
 		p.size = Vector2(w, 0)
+		_sotto_narra = 14.0 + p.get_combined_minimum_size().y + 8.0
+	else:
+		_sotto_narra = 14.0
 	# in basso a destra: aiuto, voce, ritorno al tavolo di carte
 	var rb2 := scatola(false, 8)
 	rb2.add_child(bottone("AIUTO", 18, func(): main.apri_aiuto("ruoli", 0), true, 130, Color(0.16, 0.2, 0.32)))
@@ -830,8 +864,8 @@ func _morti_in_alto(m, W: float, wpan: float) -> void:
 		_medaglie_viste.clear()
 		return
 	var S: Dictionary = m.S
-	var d := clampf(size.y * 0.072, 58.0, 84.0)
-	var passo := d + 26.0
+	var d := clampf(size.y * 0.095, 74.0, 108.0)
+	var passo := d + 24.0
 	var libero := (W - wpan) * 0.5 - 18.0
 	var per_riga := maxi(1, int(libero / passo))
 	var conta := [0, 0]
@@ -850,15 +884,18 @@ func _morti_in_alto(m, W: float, wpan: float) -> void:
 			x = (W - wpan) * 0.5 - 18.0 - (col + 1) * passo
 		else:
 			x = (W + wpan) * 0.5 + 18.0 + col * passo
-		var y := 10.0 + riga * (d + 46.0)
+		var y := 8.0 + riga * (d + 46.0)
 		var g: Dictionary = S["g"][i]
 		var c := Control.new()
 		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var r := str(pz.ruolo_att.get(id, "villager"))
-		var t := _tondo(ritratto_img(Piazza3D.ritratto_di(r)), str(g["n"]), d, true)
+		var key := Piazza3D.ritratto_di(r)
+		if key == "villager" and not pz.piatto and str(pz.modello_att.get(id, "")).begins_with("villager"):
+			key = str(pz.modello_att[id])
+		var t := _tondo(ritratto_img(key), str(g["n"]), d, true)
 		t.position = Vector2((passo - d) * 0.5, 0)
 		c.add_child(t)
-		var nm := testo(str(g["n"]), 16, BIANCO, F_NOME, passo, HORIZONTAL_ALIGNMENT_CENTER)
+		var nm := testo(str(g["n"]), 18, BIANCO, F_NOME, passo, HORIZONTAL_ALIGNMENT_CENTER)
 		nm.autowrap_mode = TextServer.AUTOWRAP_OFF
 		nm.clip_text = true
 		nm.position = Vector2(0, d + 4)
@@ -888,50 +925,57 @@ func _morti_in_alto(m, W: float, wpan: float) -> void:
 			tw.tween_property(c, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 			tw.tween_property(c, "modulate:a", 1.0, 0.3)
 
-## la dichiarazione sale dal basso davanti ai personaggi e poi scende via
+## la dichiarazione compare in alto, appena sotto il riquadro della narrazione, e poi se ne va:
+## così non copre mai i personaggi
 func _annuncio_3d(m) -> void:
 	var a: Dictionary = main.annuncio
 	var p: int = a["p"]
 	var d: Dictionary = a["d"]
 	var W := size.x
-	var H := size.y
-	var pan := pannello(Color(0.04, 0.06, 0.12, 0.95), GIALLO, 3)
-	var r := scatola(false, 20)
+	var pan := pannello(Color(0.04, 0.06, 0.12, 0.93), GIALLO, 3)
+	var r := scatola(false, 16)
 	var r_id := str(d.get("r", ""))
 	if r_id != "":
-		r.add_child(carta(m.arte(r_id) if m is Classico else r_id, 150, GIALLO, 3))
+		r.add_child(carta(arte_giocatore(m, p, m.arte(r_id) if m is Classico else r_id), 84, GIALLO, 2))
 	else:
-		r.add_child(_tondo(main.foto_di(p), m.nome(p), 110))
-	var v := scatola(true, 6)
-	var w := minf(W * 0.5, 760.0)
-	v.add_child(testo("%s dice:" % m.nome(p), 28, TENUE, F_TITOLO, w))
+		r.add_child(_tondo(main.foto_di(p), m.nome(p), 70))
+	var v := scatola(true, 2)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	var w := minf(W * 0.62, 1000.0) - 84.0 - 60.0
+	v.add_child(testo("%s dice:" % m.nome(p), 22, TENUE, F_TITOLO, w))
 	for t in m.frasi(p, d):
-		v.add_child(testo(t, 28, BIANCO, F_TESTO, w))
+		v.add_child(testo(t, 24, BIANCO, F_TESTO, w))
 	if r_id != "":
 		var ab := Dati.abilita(r_id) if m is Motore else str(Classico.ruolo(m.S["regole"], r_id).get("abilita", ""))
-		v.add_child(testo(ab, 18, Color("cfd8e8"), F_TESTO, w))
+		v.add_child(testo(ab, 16, Color("cfd8e8"), F_TESTO, w))
 	r.add_child(v)
 	pan.add_child(r)
 	_alto_c.add_child(pan)
+	pan.custom_minimum_size.x = minf(W * 0.62, 1000.0)
 	pan.reset_size()
 	var lx := (W - pan.size.x) * 0.5
-	var fine_y := H - pan.size.y - 80
+	var fine_y := _sotto_narra
 	_pan_ann = pan
 	var id := str(p) + JSON.stringify(d)
 	if id != _ann_id:
 		_ann_id = id
 		_ann_chiude = false
-		pan.position = Vector2(lx, H + 10)
-		var tw := pan.create_tween()
-		tw.tween_property(pan, "position:y", fine_y, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		pan.position = Vector2(lx, fine_y - 30.0)
+		pan.modulate.a = 0.0
+		var tw := pan.create_tween().set_parallel()
+		tw.tween_property(pan, "position:y", fine_y, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(pan, "modulate:a", 1.0, 0.25)
 	else:
-		pan.position = Vector2(lx, H + 20 if _ann_chiude else fine_y)
+		pan.position = Vector2(lx, fine_y)
+		if _ann_chiude:
+			pan.visible = false
 
 func chiudi_annuncio() -> void:
 	_ann_chiude = true
 	if _pan_ann != null and is_instance_valid(_pan_ann):
-		var tw := _pan_ann.create_tween()
-		tw.tween_property(_pan_ann, "position:y", size.y + 20, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+		var tw := _pan_ann.create_tween().set_parallel()
+		tw.tween_property(_pan_ann, "position:y", _pan_ann.position.y - 30.0, 0.3)
+		tw.tween_property(_pan_ann, "modulate:a", 0.0, 0.3)
 
 # ------------------------------------------------------------------ il villaggio della versione classica (più notti)
 ## disposizione dei giocatori attorno al bordo, in senso orario (la stessa della versione a una notte)
@@ -1019,6 +1063,7 @@ func _posto_classico(m: Classico, i: int, pos: Vector2, pw: float) -> void:
 		# la carta del ruolo che ha dichiarato
 		a = m.arte(str(S["dich"][str(i)]["r"]))
 		dice = true
+	a = arte_giocatore(m, i, a)
 	var cr := carta(a, pw, GIALLO if dice else (TEAL if bool(g["svelato"]) and not fine else Color(0, 0, 0, 0)), 3 if (dice or (bool(g["svelato"]) and not fine)) else 0)
 	cr.size = Vector2(pw, ph)
 	if not vivo:

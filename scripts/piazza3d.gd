@@ -22,7 +22,7 @@ const LUCI := {
 	"nebbia": [Color(1.0, 0.85, 0.9), 0.7, Color(0.75, 0.7, 0.75), 0.55],
 }
 ## animazioni che si ripetono; le altre si fermano sull'ultimo fotogramma
-const CICLICHE := ["sonnecchia", "fermo", "parla", "litiga", "dorme", "furtivo", "paura", "no_dito", "idle1", "idle2", "idle3", "idle4",
+const CICLICHE := ["attesa", "sonnecchia", "fermo", "parla", "litiga", "dorme", "furtivo", "paura", "no_dito", "idle1", "idle2", "idle3", "idle4",
 	"seduto", "sonnecchia_seduto", "abbattuto", "cammina", "corre"]
 ## posture da seduto: il bacino va sopra la panca, 22 cm dietro i piedi
 const SEDUTE := ["seduto", "sonnecchia_seduto"]
@@ -52,6 +52,9 @@ var attori := {}  # id -> {"nodo": Node3D, "ap": AnimationPlayer}
 var yaw := 0.0
 var zoom := 1.0
 const ALZO_GRADI := 3.5
+## tutta la scena (fondale e personaggi insieme) scende di questa frazione dello schermo:
+## in alto resta spazio per la narrazione e le dichiarazioni
+const ABBASSA := 0.08
 var lontano := 1.0   # quanto allontanare la camera per far stare tutti (dipende dal numero di giocatori)
 var guardo_z := 0.0
 var tocchi := {}
@@ -402,9 +405,19 @@ func cammina(id: String, verso: Vector3, anim := "furtivo", _velocita := 0.9, le
 		fai(id, anim, 0.25)
 	var v: float = float(PASSO.get(anim, 1.0)) * float(attori[id].get("vel", 1.0)) * lento
 	var t := dist / maxf(v, 0.2)
-	var tw := create_tween()
+	var tw := _sposta(id)
 	tw.tween_property(n, "position", verso, t)
 	await tw.finished
+
+## un solo spostamento alla volta per personaggio: quello nuovo ferma il vecchio
+func _sposta(id: String) -> Tween:
+	var a: Dictionary = attori[id]
+	if a.has("tw_pos") and a["tw_pos"] is Tween and a["tw_pos"].is_valid():
+		a["tw_pos"].kill()
+		a["tw_pos"].finished.emit()
+	var tw := create_tween()
+	a["tw_pos"] = tw
+	return tw
 
 ## un passo avanti o indietro senza girarsi (indietro: la camminata al contrario)
 func passo(id: String, d: Vector3, indietro := false) -> void:
@@ -420,7 +433,7 @@ func passo(id: String, d: Vector3, indietro := false) -> void:
 		a["seduto"] = false
 		a["a_terra"] = false
 		a["ap"].play("cammina", 0.2, -lento if indietro else lento, indietro)
-	var tw := create_tween()
+	var tw := _sposta(id)
 	tw.tween_property(n, "position", n.position + d, d.length() / v)
 	await tw.finished
 	fai(id, "fermo", 0.25)
@@ -477,7 +490,7 @@ func _aggiorna_camera() -> void:
 	# l'occhio è basso come quello del pittore: la camera guarda appena in su, così l'orizzonte della piazza 3D
 	# cade dove cade quello dipinto (poco sotto la metà dello schermo) e panche e persone poggiano sul selciato
 	var h := 1.15 + (lontano - 1.0) * 0.2
-	var su := tan(deg_to_rad(ALZO_GRADI))
+	var su := tan(deg_to_rad(ALZO_GRADI)) + 2.0 * ABBASSA * tan(deg_to_rad(cam.fov * 0.5))
 	var c := Vector3(0, 0, guardo_z)
 	cam.position = c + Vector3(sin(yaw) * r, h, cos(yaw) * r)
 	cam.look_at(Vector3(c.x, h + r * su, c.z))
@@ -485,8 +498,8 @@ func _aggiorna_camera() -> void:
 	if fondo_a:
 		for f in [fondo_a, fondo_b]:
 			f.pivot_offset = f.size * 0.5
-			f.scale = Vector2.ONE * (1.08 + (zoom - 1.0) * 0.12)
-			f.position = Vector2(-yaw * 260.0, 0)
+			f.scale = Vector2.ONE * (1.08 + 2.0 * ABBASSA + (zoom - 1.0) * 0.12)
+			f.position = Vector2(-yaw * 260.0, f.size.y * ABBASSA)
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton and e.pressed:
@@ -781,7 +794,7 @@ func _process(_d: float) -> void:
 			p = a["perno"].global_transform * Vector3(0, float(a["alt"]) + 0.08, 0)
 		elif int(a["testa"]) >= 0:
 			var sk: Skeleton3D = a["sk"]
-			p = sk.global_transform * sk.get_bone_global_pose(int(a["testa"])).origin + Vector3(0, 0.12, 0)
+			p = sk.global_transform * sk.get_bone_global_pose(int(a["testa"])).origin + Vector3(0, 0.05, 0)
 		if cam.is_position_behind(p):
 			c.visible = false
 			continue
@@ -957,9 +970,10 @@ func sincronizza(m) -> void:
 			continue
 		# i sospettati del ballottaggio aspettano al centro
 		if classico and i in S.get("sospetti", []) and f in ["giorno", "voto", "ballottaggio"]:
-			if stato.get(id, "") != "centro":
+			var k_c := _posto_libero(id)
+			if stato.get(id, "") != "centro" and pos(id).distance_to(_al_centro(k_c)) > 0.2:
 				stato[id] = "centro"
-				_vai_al_centro(id, _posto_libero(id))
+				_vai_al_centro(id, k_c)
 			continue
 		var voglio := "sonnecchia_seduto" if f == "notte" else "seduto"
 		if f == "fine" and i in S["esito"].get("vincitori", []):
@@ -1040,7 +1054,16 @@ func _vai_al_centro(b: String, k: int) -> void:
 		await alzati(b)
 		await cammina_mesto(b, dove)
 	await guarda(b, dove + Vector3(0, 0, 3))
-	fai(b, "fermo", 0.3)
+	_aspetta(b)
+
+## in piedi, rassegnato, si muove appena e tiene la testa bassa
+func _aspetta(b: String) -> void:
+	if not attori.has(b):
+		return
+	if piatto or attori[b]["ap"].has_animation("attesa"):
+		fai(b, "attesa", 0.4, 0.8)
+	else:
+		fai(b, "fermo", 0.4, 0.5)
 	china(b, 1.0, 0.0)
 
 func _abbassa_e_siedi(a: String) -> void:
@@ -1078,21 +1101,31 @@ func _scena_mani(sosp: Array, voti: Dictionary, morti: Dictionary) -> void:
 		for k in voti:
 			if int(voti[k]) == int(s) and not morti.has(int(k)) and str(k) != str(s):
 				chi.append(str(k))
-		await _turno_voto(str(s), chi)
+		await _turno_voto(str(s), chi, cand.filter(func(x): return str(x) != str(s)))
 
-## un candidato fa un passo avanti, i suoi votanti si alzano con una mano alzata, poi tutto torna com'era
-func _turno_voto(b: String, chi: Array) -> void:
-	var avanti := Vector3(0, 0, 0.55)
-	await passo(b, avanti)
-	china(b, 1.0, 0.0)
-	await get_tree().create_timer(0.5).timeout
+## un candidato fa un passo avanti (l'altro uno indietro), i suoi votanti si alzano con una mano alzata,
+## poi tornano a sedere e i due si rimettono uno accanto all'altro
+func _turno_voto(b: String, chi: Array, altri: Array = []) -> void:
+	var avanti := Vector3(0, 0, 0.6)
+	var dietro := Vector3(0, 0, -0.45)
+	var azioni := [_passo_e_aspetta.bind(b, avanti, false)]
+	for o in altri:
+		azioni.append(_passo_e_aspetta.bind(str(o), dietro, true))
+	await _insieme(azioni)
+	await get_tree().create_timer(0.6).timeout
 	await _insieme(chi.map(func(c): return _alza_mano.bind(c, b)))
 	await get_tree().create_timer(2.6 if chi.size() > 0 else 1.4).timeout
 	await _insieme(chi.map(func(c): return _abbassa_e_siedi.bind(c)))
 	await get_tree().create_timer(0.3).timeout
-	await passo(b, -avanti, true)
-	china(b, 1.0, 0.0)
-	await get_tree().create_timer(0.5).timeout
+	azioni = [_passo_e_aspetta.bind(b, -avanti, true)]
+	for o in altri:
+		azioni.append(_passo_e_aspetta.bind(str(o), -dietro, false))
+	await _insieme(azioni)
+	await get_tree().create_timer(0.6).timeout
+
+func _passo_e_aspetta(b: String, d: Vector3, indietro: bool) -> void:
+	await passo(b, d, indietro)
+	_aspetta(b)
 
 func _alza_mano(c: String, b: String) -> void:
 	await alzati(c)

@@ -4,7 +4,7 @@ extends Node
 var main
 var t := 0.0
 var k := 0
-var passo := 3.0
+var passo := 1.5
 var fine := 600.0
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
