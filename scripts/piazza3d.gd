@@ -40,6 +40,8 @@ var fondo_a: TextureRect
 var fondo_b: TextureRect
 var fondale := ""
 var libreria: AnimationLibrary
+var _src_rest := {}     # osso -> [riposo locale, riposo globale del padre] dello scheletro su cui sono fatte le animazioni
+var _librerie := {}     # modello -> AnimationLibrary adattata al suo scheletro
 var modelli := {}  # nome -> scena modello già pronta, da duplicare
 var pronta := false
 var caricando := false
@@ -148,6 +150,9 @@ func prepara(nomi: Array) -> void:
 		tot = FONDALI.size() + RUOLI_2D.size() + 1
 	var anims: Node = Node.new() if piatto else await _gltf("3d/animazioni.glb")
 	libreria = AnimationLibrary.new()
+	var sks := anims.find_children("*", "Skeleton3D", true, false)
+	if sks.size() > 0:
+		_src_rest = _riposi(sks[0])
 	var aps := anims.find_children("*", "AnimationPlayer", true, false)
 	for n in (aps[0].get_animation_list() if aps.size() > 0 else []):
 		var ap: AnimationPlayer = aps[0]
@@ -304,7 +309,7 @@ func aggiungi(id: String, modello: String, pos: Vector3, guarda := Vector3(0, 0,
 	var ap := AnimationPlayer.new()
 	n.add_child(ap)
 	ap.root_node = NodePath("..")
-	ap.add_animation_library("", libreria)
+	ap.add_animation_library("", _libreria_per(modello, n))
 	attori[id] = {"nodo": n, "ap": ap, "idle": IDLE[randi() % IDLE.size()], "vel": randf_range(0.85, 1.15), "mats": mats}
 	fai(id, "fermo")
 
@@ -702,8 +707,8 @@ func _process(_d: float) -> void:
 		return
 	for id in attori:
 		var a: Dictionary = attori[id]
-		if a.has("bersaglio") and a.has("mira"):
-			a["mira"].global_position = a["bersaglio"].call()
+		if a.has("bersaglio") and a.has("punta"):
+			a["punta"].bersaglio = a["bersaglio"].call()
 		if not a.has("tag"):
 			continue
 		var c: Control = a["tag"]
@@ -761,31 +766,41 @@ func indica(id: String, verso: String) -> void:
 		await get_tree().create_timer(0.3).timeout
 		return
 	var sk: Skeleton3D = a["sk"]
-	if not a.has("mira"):
-		var mira := Node3D.new()
-		add_child(mira)
-		a["mira"] = mira
-		var mods := []
-		for osso in ["mixamorig_RightArm", "mixamorig_RightForeArm"]:
-			var la := LookAtModifier3D.new()
-			la.bone_name = osso
-			la.forward_axis = SkeletonModifier3D.BONE_AXIS_PLUS_Y
-			la.relative = false
-			la.duration = 0.0
-			sk.add_child(la)
-			la.target_node = la.get_path_to(mira)
-			la.influence = 0.0
-			mods.append(la)
-		a["mods"] = mods
-	var tw := create_tween().set_parallel()
+	if not a.has("punta"):
+		var pm := Punta.new()
+		pm.influence = 0.0
+		sk.add_child(pm)
+		a["punta"] = pm
+	var pm: Punta = a["punta"]
+	var tw := create_tween()
 	if verso != "" and attori.has(verso):
-		a["bersaglio"] = func(): return pos(verso) + Vector3(0, 1.25, 0)
-		a["mira"].global_position = a["bersaglio"].call()
-		for m in a["mods"]:
-			tw.tween_property(m, "influence", 1.0, 0.35)
+		a["bersaglio"] = func(): return pos(verso) + Vector3(0, 1.1, 0)
+		pm.bersaglio = a["bersaglio"].call()
+		tw.tween_property(pm, "influence", 1.0, 0.4).set_trans(Tween.TRANS_SINE)
 	else:
-		for m in a["mods"]:
-			tw.tween_property(m, "influence", 0.0, 0.35)
+		a.erase("bersaglio")
+		tw.tween_property(pm, "influence", 0.0, 0.35)
+	await tw.finished
+
+## alza la mano destra ben in alto, un po' verso chi si vota
+func mano(id: String, verso: String) -> void:
+	if not attori.has(id):
+		return
+	var a: Dictionary = attori[id]
+	if piatto:
+		fai(id, "mano_su", 0.2)
+		return
+	if not a.has("punta"):
+		var pm := Punta.new()
+		pm.influence = 0.0
+		a["sk"].add_child(pm)
+		a["punta"] = pm
+	var pm: Punta = a["punta"]
+	var me := pos(id)
+	a["bersaglio"] = func(): return me + (pos(verso) - me).normalized() * 0.6 + Vector3(0, 4.0, 0) if attori.has(verso) else me + Vector3(0, 4.0, 0)
+	pm.bersaglio = a["bersaglio"].call()
+	var tw := create_tween()
+	tw.tween_property(pm, "influence", 1.0, 0.35).set_trans(Tween.TRANS_SINE)
 	await tw.finished
 
 func _scuoti(forza := 0.25) -> void:
@@ -917,20 +932,37 @@ func _scena_accuse(gruppi: Array, morti: Dictionary) -> void:
 	for gr in gruppi:
 		var b := str(gr[0])
 		var acc: Array = gr[1].filter(func(x): return not morti.has(int(x)) and str(x) != b)
-		for a in acc:
-			_alza_e_indica(str(a), b)
-		await get_tree().create_timer(1.6).timeout
+		# 1. tutti gli accusatori si alzano e lo indicano (insieme), e restano così
+		await _insieme(acc.map(func(a): return _alza_e_indica.bind(str(a), b)))
+		await get_tree().create_timer(0.9).timeout
+		# 2. solo allora l'accusato reagisce: si alza, si spaventa, va al centro a testa bassa
 		await alzati(b)
+		await guarda(b, centro())
+		fai(b, "paura", 0.25)
+		await get_tree().create_timer(1.1).timeout
 		await cammina(b, _al_centro(k), "abbattuto", 0.55)
-		var verso := _al_centro(k) + Vector3(0, 0, 3)
-		await guarda(b, verso)
+		await guarda(b, _al_centro(k) + Vector3(0, 0, 3))
 		fai(b, "fermo", 0.3)
-		for a in acc:
-			indica(str(a), "")
-		for a in acc:
-			_torna_a_sedere(str(a))
-		await get_tree().create_timer(0.8).timeout
+		# 3. gli accusatori abbassano il braccio e tornano a sedere
+		await _insieme(acc.map(func(a): return _abbassa_e_siedi.bind(str(a))))
+		await get_tree().create_timer(0.5).timeout
 		k += 1
+
+func _abbassa_e_siedi(a: String) -> void:
+	await indica(a, "")
+	await _torna_a_sedere(a)
+
+## esegue più azioni insieme e aspetta che finiscano tutte
+func _insieme(azioni: Array) -> void:
+	var resto := [azioni.size()]
+	for f in azioni:
+		_esegui(f, resto)
+	while resto[0] > 0:
+		await get_tree().process_frame
+
+func _esegui(f: Callable, resto: Array) -> void:
+	await f.call()
+	resto[0] -= 1
 
 func _alza_e_indica(a: String, b: String) -> void:
 	await alzati(a)
@@ -942,17 +974,20 @@ func _scena_mani(sosp: Array, voti: Dictionary, morti: Dictionary) -> void:
 	for s in sosp:
 		var b := str(s)
 		var p0 := pos(b)
+		# 1. l'accusato fa un passo avanti e aspetta il verdetto
 		await cammina(b, p0 + Vector3(0, 0, 0.6), "cammina", 0.8)
+		await guarda(b, p0 + Vector3(0, 0, 3))
 		fai(b, "paura", 0.3)
+		await get_tree().create_timer(0.6).timeout
 		var chi := []
 		for k in voti:
 			if int(voti[k]) == int(s) and not morti.has(int(k)):
 				chi.append(str(k))
-		for c in chi:
-			_alza_mano(c, b)
-		await get_tree().create_timer(2.8 if chi.size() > 0 else 1.5).timeout
-		for c in chi:
-			_torna_a_sedere(c)
+		# 2. chi lo vuole linciare si alza e alza la mano ben in alto, tutti insieme; si resta così un momento
+		await _insieme(chi.map(func(c): return _alza_mano.bind(c, b)))
+		await get_tree().create_timer(2.2 if chi.size() > 0 else 1.2).timeout
+		# 3. mani giù, si torna a sedere; l'accusato torna indietro
+		await _insieme(chi.map(func(c): return _abbassa_e_siedi.bind(c)))
 		await cammina(b, p0, "cammina", 0.8)
 		await guarda(b, p0 + Vector3(0, 0, 3))
 		fai(b, "abbattuto", 0.3)
@@ -960,7 +995,7 @@ func _scena_mani(sosp: Array, voti: Dictionary, morti: Dictionary) -> void:
 func _alza_mano(c: String, b: String) -> void:
 	await alzati(c)
 	await guarda(c, pos(b))
-	fai(c, "mano_su", 0.3)
+	await mano(c, b)
 
 func _gruppi(voti: Dictionary, solo: Array = []) -> Array:
 	var per := {}
@@ -1018,13 +1053,10 @@ func _recita(e: Dictionary, m, morti: Dictionary) -> void:
 			await _scena_accuse([[b, [a] if a >= 0 else []]], morti)
 			fai(str(b), "paura", 0.3)
 			var v: Dictionary = e["v"]
-			for k in v:
-				if v[k] and not morti.has(int(k)) and int(k) != b:
-					_alza_mano(str(k), str(b))
-			await get_tree().create_timer(3.0).timeout
-			for k in v:
-				if v[k] and int(k) != b:
-					_torna_a_sedere(str(k))
+			var si: Array = v.keys().filter(func(k): return v[k] and not morti.has(int(k)) and int(k) != b)
+			await _insieme(si.map(func(k): return _alza_mano.bind(str(k), str(b))))
+			await get_tree().create_timer(2.5).timeout
+			await _insieme(si.map(func(k): return _abbassa_e_siedi.bind(str(k))))
 			await get_tree().create_timer(0.5).timeout
 			# chi non viene giustiziato torna al suo posto (se muore, arriva subito l'evento "muore")
 			if not _prossimo_muore(m, e, b):
@@ -1258,6 +1290,8 @@ func replay(m) -> void:
 	_film_visti = S.get("film", []).size()
 
 # ------------------------------------------------------------------ prova (?piazza3d): tutti i personaggi in piazza
+var quanti_prova := 16
+
 func prova() -> void:
 	await prepara(MODELLI)
 	var nomi := BASE + ["villager_contadina", "villager_anziano", "villager_fornaia", "villager_ragazzo"]
@@ -1265,6 +1299,7 @@ func prova() -> void:
 		nomi = ["villager", "werewolf", "seer", "witch", "bodyguard", "hunter", "villager_contadina", "prince", "cursed", "mason",
 			"villager_anziano", "drunk", "alpha_wolf", "village_idiot", "insomniac", "villager_fornaia"]
 	_dentro()
+	nomi = nomi.slice(0, quanti_prova)
 	n_gioc = nomi.size()
 	_geometria(n_gioc)
 	_aggiorna_camera()
@@ -1292,8 +1327,9 @@ func prova() -> void:
 			if id != vitt:
 				fai(id, "seduto", 0.8)
 		await get_tree().create_timer(2.0).timeout
-		await _recita({"t": "sospetti", "v": {"2": 1, "3": 1, "4": 1, "5": 6, "7": 6}, "sosp": [1, 6]}, null, {vitt.to_int(): true})
-		await _recita({"t": "ballottaggio", "v": {"2": 1, "3": 1, "4": 6, "7": 1, "8": 1, "9": 6}, "sosp": [1, 6], "b": 1}, null, {vitt.to_int(): true})
+		var n6 := n_gioc - 1
+		await _recita({"t": "sospetti", "v": {"2": 1, "3": 1, str(mini(4, n6)): 5 if n6 >= 5 else 2}, "sosp": [1, mini(5, n6)]}, null, {vitt.to_int(): true})
+		await _recita({"t": "ballottaggio", "v": {"2": 1, "3": 1, str(mini(4, n6)): mini(5, n6)}, "sosp": [1, mini(5, n6)], "b": 1}, null, {vitt.to_int(): true})
 		await get_tree().create_timer(3.0).timeout
 		for id in attori:
 			attori[id]["nodo"].position = posto(int(id), n_gioc)
@@ -1454,3 +1490,86 @@ func _anima_figure() -> void:
 		p.scale = Vector3(sx, sy, 1.0)
 		var morto: bool = an in ["muore", "atterrato"]
 		a["mat"].set_shader_parameter("tinta", Color(a["tinta"]) * (luce_c * (0.75 if morto else 1.0)))
+
+# ------------------------------------------------------------------ animazioni adattate a ogni scheletro
+## Meshy dà a ogni personaggio uno scheletro Mixamo con una posa di riposo un po' diversa (braccia più alte o più basse,
+## schiena più o meno dritta): copiare le rotazioni del Villico così come sono li storcerebbe. Qui ogni rotazione viene
+## riportata da un riposo all'altro conservando il movimento nello spazio:
+##   L_t = A * (L_s * R_s^-1) * A^-1 * R_t,  con A = (riposo globale del padre, bersaglio)^-1 * (idem, sorgente)
+func _riposi(sk: Skeleton3D) -> Dictionary:
+	var out := {}
+	for b in sk.get_bone_count():
+		var par := sk.get_bone_parent(b)
+		var gp := Quaternion.IDENTITY if par < 0 else sk.get_bone_global_rest(par).basis.get_rotation_quaternion()
+		out[sk.get_bone_name(b)] = [sk.get_bone_rest(b).basis.get_rotation_quaternion(), gp]
+	return out
+
+func _libreria_per(modello: String, nodo: Node3D) -> AnimationLibrary:
+	if _librerie.has(modello):
+		return _librerie[modello]
+	var sks := nodo.find_children("*", "Skeleton3D", true, false)
+	if sks.is_empty() or _src_rest.is_empty():
+		return libreria
+	var dst := _riposi(sks[0])
+	var conv := {}
+	var uguale := true
+	for osso in dst:
+		if not _src_rest.has(osso):
+			continue
+		var rs: Quaternion = _src_rest[osso][0]
+		var gs: Quaternion = _src_rest[osso][1]
+		var rt: Quaternion = dst[osso][0]
+		var gt: Quaternion = dst[osso][1]
+		var a := gt.inverse() * gs
+		conv[osso] = [a, rs.inverse(), a.inverse(), rt]
+		if rs.angle_to(rt) > 0.01 or gs.angle_to(gt) > 0.01:
+			uguale = false
+	if uguale:
+		_librerie[modello] = libreria
+		return libreria
+	var lib := AnimationLibrary.new()
+	for nome in libreria.get_animation_list():
+		var an: Animation = libreria.get_animation(nome).duplicate(true)
+		for t in an.get_track_count():
+			if an.track_get_type(t) != Animation.TYPE_ROTATION_3D:
+				continue
+			var osso := str(an.track_get_path(t)).get_slice(":", 1)
+			if not conv.has(osso):
+				continue
+			var c: Array = conv[osso]
+			var A: Quaternion = c[0]
+			var Rsi: Quaternion = c[1]
+			var Ai: Quaternion = c[2]
+			var Rt: Quaternion = c[3]
+			for k in an.track_get_key_count(t):
+				var q: Quaternion = an.track_get_key_value(t, k)
+				an.track_set_key_value(t, k, (A * (q * Rsi) * Ai * Rt).normalized())
+		lib.add_animation(nome, an)
+	_librerie[modello] = lib
+	return lib
+
+# ------------------------------------------------------------------ il braccio che indica o si alza
+## Gira braccio e avambraccio destri così che puntino dritti verso un punto (indicare qualcuno, alzare la mano):
+## la rotazione è la più piccola possibile a partire dalla posa dell'animazione, quindi niente gomiti storti.
+class Punta extends SkeletonModifier3D:
+	var bersaglio := Vector3.ZERO      # in coordinate globali
+	var ossa := ["mixamorig_RightArm", "mixamorig_RightForeArm", "mixamorig_RightHand"]
+	func _process_modification_with_delta(_delta: float) -> void:
+		var sk := get_skeleton()
+		if sk == null:
+			return
+		var t := sk.global_transform.affine_inverse() * bersaglio
+		for nome in ossa:
+			var b := sk.find_bone(nome)
+			if b < 0:
+				continue
+			var par := sk.get_bone_parent(b)
+			var g := sk.get_bone_global_pose(b)
+			var asse := g.basis.y.normalized()
+			var d := (t - g.origin).normalized()
+			if asse.dot(d) > 0.9999:
+				continue
+			var giro := Quaternion(asse, d)
+			var nuova := Basis(giro) * g.basis
+			var pg := sk.get_bone_global_pose(par).basis if par >= 0 else Basis()
+			sk.set_bone_pose_rotation(b, (pg.inverse() * nuova).get_rotation_quaternion())

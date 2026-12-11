@@ -72,6 +72,7 @@ func _ready() -> void:
 		vista.visible = false
 		var pz := Piazza3D.new()
 		pz.piatto = par.has("piazza2d")
+		pz.quanti_prova = int(par.get("n", 16))
 		Piazza3D._piatto_globale = pz.piatto
 		get_tree().root.add_child.call_deferred(pz)
 		pz.ready.connect(pz.prova)
