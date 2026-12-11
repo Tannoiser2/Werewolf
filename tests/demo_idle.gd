@@ -3,11 +3,11 @@ var pz: Piazza3D
 func _ready() -> void:
 	pz = Piazza3D.new()
 	add_child(pz)
-	var mod := ["villager", "villager_anziano", "robber", "seer", "villager_contadina", "werewolf"]
+	var mod := ["villager", "dream_wolf", "werewolf", "dream_wolf", "seer", "dream_wolf"]
 	await pz.prepara(mod)
 	pz._dentro()
 	pz._geometria(6)
-	var an := ["attesa", "attesa", "attesa", "attesa", "attesa", "attesa"]
+	var an := ["attesa", "attesa", "attesa", "furtivo", "attesa", "seduto"]
 	for k in 6:
 		pz.aggiungi(str(k), mod[k], Vector3(-2.5 + k * 1.0, 0, 0.6), Vector3(-2.5 + k * 1.0, 0, 5))
 		pz.attori[str(k)]["ap"].play(an[k])

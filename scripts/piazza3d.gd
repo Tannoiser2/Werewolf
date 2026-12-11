@@ -541,10 +541,10 @@ func _unhandled_input(e: InputEvent) -> void:
 # ------------------------------------------------------------------ la partita in piazza
 ## i modelli fatti con Meshy (i ruoli del gioco base, i villici in cinque varianti e la panca)
 const VILLICI := ["villager", "villager_contadina", "villager_anziano", "villager_fornaia", "villager_ragazzo"]
-const BASE := ["villager", "werewolf", "seer", "robber", "troublemaker", "tanner", "drunk", "hunter", "mason", "insomniac", "minion", "doppelganger"]
+const BASE := ["villager", "werewolf", "seer", "robber", "troublemaker", "tanner", "drunk", "hunter", "mason", "insomniac", "minion", "doppelganger", "dream_wolf"]
 const MODELLI := BASE + ["villager_contadina", "villager_anziano", "villager_fornaia", "villager_ragazzo", "panca"]
 ## gli altri ruoli usano il modello più simile o un Villico
-const SIMILI := {"alpha_wolf": "werewolf", "mystic_wolf": "werewolf", "dream_wolf": "werewolf", "werewolf_2": "werewolf",
+const SIMILI := {"alpha_wolf": "werewolf", "mystic_wolf": "werewolf", "werewolf_2": "werewolf",
 	"apprentice_seer": "seer", "aura_seer": "seer", "paranormal_investigator": "robber", "village_idiot": "drunk",
 	"lt_lupo": "werewolf", "lt_villico": "villager", "lt_veggente": "seer", "lt_massone": "mason", "lt_indemoniato": "minion",
 	"lt_mitomane": "doppelganger"}
