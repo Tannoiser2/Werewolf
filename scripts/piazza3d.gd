@@ -544,6 +544,8 @@ const VILLICI := ["villager", "villager_contadina", "villager_anziano", "village
 const BASE := ["villager", "werewolf", "seer", "robber", "troublemaker", "tanner", "drunk", "hunter", "mason", "insomniac", "minion", "doppelganger", "dream_wolf", "curator", "revealer",
 	"sentinel", "paranormal_investigator", "mystic_wolf", "alpha_wolf", "prince", "apprentice_seer", "village_idiot", "witch", "cursed", "aura_seer", "bodyguard"]
 const MODELLI := BASE + ["villager_contadina", "villager_anziano", "villager_fornaia", "villager_ragazzo", "panca"]
+## caricati subito quando si accende la piazza; gli altri solo se il mazzo della partita li usa
+const SUBITO := ["villager", "villager_contadina", "villager_anziano", "villager_fornaia", "villager_ragazzo", "panca", "werewolf"]
 ## gli altri ruoli usano il modello più simile o un Villico
 const SIMILI := {"werewolf_2": "werewolf",
 	"lt_lupo": "werewolf", "lt_villico": "villager", "lt_veggente": "seer", "lt_massone": "mason", "lt_indemoniato": "minion",
@@ -725,7 +727,44 @@ func nuova(n: int) -> void:
 		fai(str(i), "seduto", 0.0)
 	_etichette()
 
+## carica (se mancano) i modelli dei ruoli di questo mazzo
+func carica_ruoli(ruoli: Array) -> void:
+	if piatto:
+		return
+	var nomi := []
+	for r in ruoli:
+		var m := modello_di(str(r))
+		if m.begins_with("villager"):
+			continue
+		if not modelli.has(m) and not m in nomi:
+			nomi.append(m)
+	if nomi.is_empty():
+		return
+	var cl := CanvasLayer.new()
+	cl.layer = 6
+	add_child(cl)
+	var l := Label.new()
+	l.add_theme_font_override("font", load("res://assets/font/LilitaOne.ttf"))
+	l.add_theme_font_size_override("font_size", 40)
+	l.add_theme_color_override("font_color", Color("f4c542"))
+	l.add_theme_color_override("font_outline_color", Color(0.1, 0.05, 0.08))
+	l.add_theme_constant_override("outline_size", 12)
+	l.set_anchors_preset(Control.PRESET_FULL_RECT)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	cl.add_child(l)
+	var k := 0
+	for n in nomi:
+		l.text = "Arrivano gli abitanti... %d%%" % (100 * k / nomi.size())
+		if not modelli.has(n):
+			modelli[n] = await _gltf("3d/%s.glb" % n)
+		k += 1
+	cl.queue_free()
+
 func _metti(i: int, modello: String) -> void:
+	if not piatto and not modelli.has(modello):
+		# modello non ancora caricato: intanto un villico
+		modello = VILLICI[(i * 3 + 1) % VILLICI.size()]
 	var id := str(i)
 	var anim := ""
 	var pos_v := posto(i, n_gioc)

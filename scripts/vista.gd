@@ -294,7 +294,7 @@ func _sala() -> void:
 	# il gioco: una notte sola, oppure il classico a più notti con uno dei due regolamenti
 	var modo := "notte" if o["modo"] == "notte" else str(o["regole"])
 	var rg := scatola(false, 8)
-	for x in [["notte", "UNA NOTTE"], ["ultimate", "ULTIMATE"], ["lupus", "LUPUS IN TABULA"]]:
+	for x in [["lupus", "LUPUS IN TABULA"], ["ultimate", "ULTIMATE"], ["notte", "UNA NOTTE"]]:
 		var mm: String = x[0]
 		rg.add_child(bottone(x[1], 16, func(): main.cambia_modo(mm), true, 162 if mm != "lupus" else 164,
 			Color(0.62, 0.16, 0.12) if modo == mm else Color(0.16, 0.2, 0.32)))
@@ -378,6 +378,19 @@ func _bollino(t: String, dim: int) -> PanelContainer:
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(testo(t, dim, BIANCO, F_TITOLO))
 	return p
+
+var _menu_t := -10000
+## torna alla sala durante la partita: serve un secondo tocco entro 3 secondi, per non perdere la partita per sbaglio
+func _bottone_menu(dim: int, larg: float) -> Control:
+	var sicuro := Time.get_ticks_msec() - _menu_t < 3000
+	return bottone("SICURO?" if sicuro else "MENU", dim, func():
+		if Time.get_ticks_msec() - _menu_t < 3000:
+			_menu_t = -10000
+			main.torna_al_menu()
+		else:
+			_menu_t = Time.get_ticks_msec()
+			ridisegna()
+			get_tree().create_timer(3.1).timeout.connect(ridisegna), true, larg, Color(0.55, 0.14, 0.12) if sicuro else Color(0.16, 0.2, 0.32))
 
 ## la carta di un giocatore: i Villici in piazza sono di cinque tipi, e la carta mostra il suo
 func arte_giocatore(_m, i: int, a: String) -> String:
@@ -711,7 +724,10 @@ func _colonna(m: Motore, x: float, y: float, w: float, h: float) -> void:
 			main.rete.parla("", false)
 		ridisegna(), true, (w - 10) * 0.5, Color(0.16, 0.2, 0.32)))
 	col.add_child(rb)
-	col.add_child(bottone("PIAZZA ANIMATA", 22, func(): main.attiva_3d(true), true, w, Color(0.42, 0.2, 0.5)))
+	var rp := scatola(false, 10)
+	rp.add_child(bottone("PIAZZA ANIMATA", 22, func(): main.attiva_3d(true), true, (w - 10) * 0.62, Color(0.42, 0.2, 0.5)))
+	rp.add_child(_bottone_menu(22, (w - 10) * 0.38))
+	col.add_child(rp)
 	metti(col, Vector2(x, y), Vector2(w, h))
 
 ## una dichiarazione appena fatta, in grande
@@ -853,9 +869,10 @@ func _tavolo_3d() -> void:
 			main.rete.parla("", false)
 		ridisegna(), true, 150, Color(0.16, 0.2, 0.32)))
 	rb2.add_child(bottone("TAVOLO DI CARTE", 18, func(): main.attiva_3d(false), true, 230, Color(0.16, 0.2, 0.32)))
+	rb2.add_child(_bottone_menu(18, 130))
 	_alto_c.add_child(rb2)
-	rb2.position = Vector2(W - 540, H - 62)
-	rb2.size = Vector2(526, 48)
+	rb2.position = Vector2(W - 678, H - 62)
+	rb2.size = Vector2(664, 48)
 	_morti_in_alto(m, W, minf(W * 0.62, 1000.0))
 	if not main.annuncio.is_empty() and not replay:
 		_annuncio_3d(m)
@@ -1259,7 +1276,10 @@ func _colonna_classico(m: Classico, x: float, y: float, w: float, h: float) -> v
 			main.rete.parla("", false)
 		ridisegna(), true, (w - 10) * 0.5, Color(0.16, 0.2, 0.32)))
 	col.add_child(rb)
-	col.add_child(bottone("PIAZZA ANIMATA", 22, func(): main.attiva_3d(true), true, w, Color(0.42, 0.2, 0.5)))
+	var rp := scatola(false, 10)
+	rp.add_child(bottone("PIAZZA ANIMATA", 22, func(): main.attiva_3d(true), true, (w - 10) * 0.62, Color(0.42, 0.2, 0.5)))
+	rp.add_child(_bottone_menu(22, (w - 10) * 0.38))
+	col.add_child(rp)
 	metti(col, Vector2(x, y), Vector2(w, h))
 
 # ------------------------------------------------------------------ aiuto sulla TV

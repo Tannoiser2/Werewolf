@@ -11,7 +11,7 @@ var vista: Vista
 var motore = null        # Motore (una notte) o Classico (più notti)
 var schermo := "sala"
 var posti := {}          # slot -> {uid, nome, foto, tex}
-var opz := {"modo": "notte", "regole": "ultimate", "mazzo": "classico", "scelti": [], "finti": 0, "durata": 5, "voce": true, "tre_d": false, "piatto": false}
+var opz := {"modo": "classico", "regole": "lupus", "mazzo": "auto", "scelti": [], "finti": 0, "durata": 5, "voce": true, "tre_d": false, "piatto": false}
 var piazza: Piazza3D = null   # la piazza 3D (si carica la prima volta che la si accende)
 var errore := ""
 var veloce := false
@@ -251,6 +251,28 @@ func _attendi(s: float) -> void:
 			break
 		await get_tree().create_timer(0.25).timeout
 		scena += 0.25
+
+## lascia la partita in corso e torna alla sala
+func torna_al_menu() -> void:
+	if motore != null:
+		for c in [[motore.domanda, _domanda], [motore.evento, _evento_motore]]:
+			if c[0].is_connected(c[1]):
+				c[0].disconnect(c[1])
+		for c in motore.cambiato.get_connections():
+			motore.cambiato.disconnect(c["callable"])
+	_bot_coda = []
+	_attese = {}
+	_annunci = []
+	annuncio = {}
+	pausa = false
+	# la piazza riparte da capo (le scene in corso si fermano)
+	if piazza != null:
+		piazza.queue_free()
+		piazza = null
+		if opz["tre_d"]:
+			attiva_3d.call_deferred(true)
+	rete.parla("", false)
+	nuova_partita()
 
 func nuova_partita() -> void:
 	motore = null
@@ -611,7 +633,7 @@ func attiva_3d(on: bool) -> void:
 		get_tree().root.add_child.call_deferred(piazza)
 		await piazza.ready
 		piazza.mostra(false)
-		piazza.prepara(Piazza3D.MODELLI)
+		piazza.prepara(Piazza3D.SUBITO)
 	if piazza != null:
 		if on and motore != null and schermo == "tavolo":
 			await _avvia_piazza(motore.S["n"])
@@ -623,9 +645,10 @@ func _avvia_piazza(n: int) -> void:
 	if piazza == null:
 		return
 	piazza.mostra(true)
-	await piazza.prepara(Piazza3D.MODELLI)
+	await piazza.prepara(Piazza3D.SUBITO)
 	if motore == null:
 		return
+	await piazza.carica_ruoli(motore.S["mazzo"])
 	piazza.nuova(n)
 	piazza.sincronizza(motore)
 	vista.ridisegna()
@@ -633,7 +656,9 @@ func _avvia_piazza(n: int) -> void:
 ## a fine partita: i personaggi veri rifanno tutta la storia
 func rivedi() -> void:
 	if vista_3d() and not piazza.pronta:
-		await piazza.prepara(Piazza3D.MODELLI)
+		await piazza.prepara(Piazza3D.SUBITO)
+	if vista_3d():
+		await piazza.carica_ruoli(motore.S["mazzo"])
 	while vista_3d() and piazza.in_scena:
 		await get_tree().create_timer(0.3).timeout
 	if vista_3d() and not piazza.in_replay:
