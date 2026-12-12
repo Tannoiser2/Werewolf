@@ -59,15 +59,14 @@ const ALZO_GRADI := 3.5
 const ABBASSA := 0.08
 var lontano := 1.0   # quanto allontanare la camera per far stare tutti (dipende dal numero di giocatori)
 var guardo_z := 0.0
-var tocchi := {}
+## Gesti con le dita (iPad): un dito gira la piazza, due dita pizzicano e girano nello stesso verso delle dita.
+var tocco := ToccoMappa.new()
 ## true: le figure sono le illustrazioni 2D intere (teatrino di carta), non i modelli 3D
 var piatto := false
 var figure := {}   # id ruolo -> Texture2D (versione 2D)
 const RUOLI_2D := ["alpha_wolf", "apprentice_seer", "aura_seer", "bodyguard", "curator", "cursed", "doppelganger", "dream_wolf",
 	"drunk", "hunter", "insomniac", "mason", "minion", "mystic_wolf", "paranormal_investigator", "prince", "revealer", "robber",
 	"seer", "sentinel", "tanner", "troublemaker", "village_idiot", "villager", "werewolf", "witch"]
-var dist0 := 0.0
-var ang0 := 0.0
 
 func _ready() -> void:
 	var cl := CanvasLayer.new()
@@ -504,39 +503,32 @@ func _aggiorna_camera() -> void:
 			f.position = Vector2(-yaw * 260.0, f.size.y * ABBASSA)
 
 func _unhandled_input(e: InputEvent) -> void:
+	var g := tocco.evento(e)
+	if not g.is_empty():
+		# la piazza non si sposta e non si inclina (dietro c'è il quadro): un dito gira come il mouse,
+		# due dita pizzicano e girano; dopo un gesto a due dita il dito rimasto non muove nulla
+		zoom = clampf(zoom * g["zoom"], 0.8, 2.2)
+		if g["dita"] >= 2:
+			yaw = clampf(yaw + g["ruota"], -0.3, 0.3)
+		else:
+			yaw = clampf(yaw - g["sposta"].x * 0.004, -0.3, 0.3)
+		_aggiorna_camera()
+		return
+	# gli eventi del mouse simulati dal tocco sono già gestiti sopra
+	if ToccoMappa.mouse_finto(e):
+		return
 	if e is InputEventMouseButton and e.pressed:
 		if e.button_index == MOUSE_BUTTON_WHEEL_UP:
 			zoom = clampf(zoom * 1.08, 0.8, 2.2)
 		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			zoom = clampf(zoom / 1.08, 0.8, 2.2)
 		_aggiorna_camera()
-	elif e is InputEventMouseMotion and e.button_mask & MOUSE_BUTTON_MASK_LEFT and tocchi.size() < 2:
+	elif e is InputEventMouseMotion and e.button_mask & MOUSE_BUTTON_MASK_LEFT:
 		yaw = clampf(yaw - e.relative.x * 0.004, -0.3, 0.3)
 		_aggiorna_camera()
 	elif e is InputEventMagnifyGesture:
 		zoom = clampf(zoom * e.factor, 0.8, 2.2)
 		_aggiorna_camera()
-	elif e is InputEventScreenTouch:
-		if e.pressed:
-			tocchi[e.index] = e.position
-		else:
-			tocchi.erase(e.index)
-		if tocchi.size() == 2:
-			var p: Array = tocchi.values()
-			dist0 = p[0].distance_to(p[1])
-			ang0 = (p[1] - p[0]).angle()
-	elif e is InputEventScreenDrag:
-		tocchi[e.index] = e.position
-		if tocchi.size() == 2:
-			var p: Array = tocchi.values()
-			var d: float = p[0].distance_to(p[1])
-			var a: float = (p[1] - p[0]).angle()
-			if dist0 > 0:
-				zoom = clampf(zoom * d / dist0, 0.8, 2.2)
-			yaw = clampf(yaw + angle_difference(ang0, a), -0.3, 0.3)
-			dist0 = d
-			ang0 = a
-			_aggiorna_camera()
 
 # ------------------------------------------------------------------ la partita in piazza
 ## i modelli fatti con Meshy (i ruoli del gioco base, i villici in cinque varianti e la panca)
